@@ -379,8 +379,8 @@ void MotionController::referenceAtSwitch(int8_t dir) {
         return;
     }
     int32_t pos = ENCODER_READ(encoder);
-    int32_t allowed = driftAllowance();
     if (dir > 0) {
+        int32_t allowed = driftAllowance();
         int32_t top = HOME_OFFSET_COUNTS + homedTravel;  // where homing found the upper switch
         if (motionprofile::reanchorAtUpperSwitch(switchSeenOpen, pos, top, allowed)) {
             ENCODER_WRITE(encoder, top);
@@ -393,15 +393,19 @@ void MotionController::referenceAtSwitch(int8_t dir) {
                            (long)pos, (long)allowed, (long)top);
         }
     } else {
-        if (motionprofile::rezeroAtLowerSwitch(switchSeenOpen, pos, HOME_OFFSET_COUNTS, allowed)) {
+        // Not the drift allowance: the drift carries the lower switch below
+        // home, and an allowance grown by a long rise would take a press at
+        // half height (a broken or flickering wire) for home. Above home only
+        // a small fixed band re-zeroes (LOWER_SWITCH_REZERO_ABOVE_COUNTS)
+        if (motionprofile::rezeroAtLowerSwitch(switchSeenOpen, pos, HOME_OFFSET_COUNTS)) {
             ENCODER_WRITE(encoder, HOME_OFFSET_COUNTS);
             positionReferenced();
             Console.printf("Lower switch: position %ld re-zeroed\n", (long)pos);
         } else if (switchSeenOpen) {
-            // Pressed far above where homing found it: a broken lower wire
-            // reads pressed, so this is no reference
+            // Pressed above that band: a broken lower wire reads pressed, so
+            // this is no reference
             Console.printf("Lower switch pressed at %ld, over %ld above home: position kept - check lower switch\n",
-                           (long)pos, (long)allowed);
+                           (long)pos, (long)LOWER_SWITCH_REZERO_ABOVE_COUNTS);
         }
     }
 }

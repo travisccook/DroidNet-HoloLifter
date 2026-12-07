@@ -372,7 +372,7 @@ numbers each step prints: they measure the drift.
                                                         limit), then rises: homed=1
     P9    B8 again, homed and lowering from             the lift stops (an open switch reads
           mid-travel: pull the lower switch's wire      pressed); "Lower switch pressed at <n>,
-                                                        over <t> above home: position kept",
+                                                        over 40 above home: position kept",
                                                         pos unchanged by it; plug it back in
     P10   the same while rising from mid-travel,        "Upper switch pressed at <n>, over <t>
           pulling the upper switch's wire               below <top>: position kept"; plug it
@@ -391,6 +391,11 @@ numbers each step prints: they measure the drift.
                                                         if the drift is as on the lift (note
                                                         it); 1.1.0 allows 40 plus a twentieth
                                                         of the counted rise, about 1,090 here
+    P16   P15's twenty sweeps again, then P9 (pull      "Lower switch pressed at <n>, over 40
+          the lower switch's wire while lowering        above home: position kept", pos still
+          from mid-travel)                              about where the lift stopped: never
+                                                        re-zeroed to 0, however large the
+                                                        allowance has grown; plug it back in
 
 On the droid, through a WCB (the lift's console lines reach the WCB that sent
 the last command as [TERM:15] lines), with anything on the lift's path opened

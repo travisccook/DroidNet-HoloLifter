@@ -49,7 +49,8 @@ int32_t driftTolerance(int32_t travel);
 // meets no reference however long it runs, and the drift grows with each
 // rise: LOWER_SWITCH_OVERRUN_COUNTS + riseSinceRef / DRIFT_TOLERANCE_TRAVEL_DIV,
 // never below driftTolerance(travel). A homed #HLD's maxOverrun
-// (lowerSwitchMissed), and the tolerance of the re-zero and the re-anchor.
+// (lowerSwitchMissed), and the tolerance of the re-anchor. Never the re-zero's:
+// the drift carries the lower switch below home, not above it.
 int32_t driftAllowance(int32_t travel, int32_t riseSinceRef);
 
 // riseSinceRef after the position moved by delta counts: upward counts only,
@@ -61,10 +62,13 @@ int32_t addRise(int32_t riseSinceRef, int32_t delta);
 // position reference), so the drift never outlives a trip. Only when the move
 // ran onto the switch (ranOnto: it read open during this move; one that
 // starts on the switch meets no new reference) and the switch is not pressed
-// more than tolerance above switchPos (a broken lower wire reads pressed
-// anywhere). Any landing below switchPos counts: lowerSwitchMissed has let it
-// land.
-bool rezeroAtLowerSwitch(bool ranOnto, int32_t position, int32_t switchPos, int32_t tolerance);
+// more than LOWER_SWITCH_REZERO_ABOVE_COUNTS above switchPos. That band is
+// fixed, never the drift allowance: the drift makes the switch read below
+// switchPos, and a press higher up is a broken or flickering lower wire (it
+// reads pressed anywhere), so the position is kept and a lift stopped above
+// the band never reads as home. Any landing below switchPos counts:
+// lowerSwitchMissed has let it land.
+bool rezeroAtLowerSwitch(bool ranOnto, int32_t position, int32_t switchPos);
 
 // A homed #HLU or upward goto has just stopped on the upper switch: whether
 // to set the position to switchPos (where homing found that switch:

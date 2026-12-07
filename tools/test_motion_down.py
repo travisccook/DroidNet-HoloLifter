@@ -194,14 +194,29 @@ class ReferenceAtSwitch(unittest.TestCase):
         m = re.search(r"if\s*\(\s*dir\s*>\s*0\s*\)\s*\{", self.ref)
         upper = braced_block(self.ref, m.start())
         lower = braced_block(self.ref, self.ref.find("else", m.start() + len(upper)))
+        # no tolerance argument: the band above home is fixed (LOWER_SWITCH_REZERO_ABOVE_COUNTS),
+        # never the drift allowance, which grows with the rise until a press at half height
+        # would re-zero to home and pass a bottom check on the position
         m2 = re.search(r"if\s*\(\s*motionprofile::rezeroAtLowerSwitch\(\s*switchSeenOpen\s*,\s*\w+\s*,"
-                       r"\s*HOME_OFFSET_COUNTS\s*,\s*(\w+)\s*\)\s*\)\s*\{", lower)
-        self.assertIsNotNone(m2, "the lower switch must ask rezeroAtLowerSwitch()")
-        self.assertRegex(self.ref, r"\b%s\s*=\s*driftAllowance\(\s*\)\s*;" % m2.group(1))
+                       r"\s*HOME_OFFSET_COUNTS\s*\)\s*\)\s*\{", lower)
+        self.assertIsNotNone(m2, "the lower switch must ask rezeroAtLowerSwitch(switchSeenOpen, pos, HOME_OFFSET_COUNTS)")
+        self.assertNotIn("driftAllowance", lower)
+        self.assertNotIn("allowed", lower)
         branch = braced_block(lower, m2.start())
         self.assertRegex(branch, r"ENCODER_WRITE\(\s*encoder\s*,\s*HOME_OFFSET_COUNTS\s*\)\s*;"
                                  r"\s*positionReferenced\(\s*\)\s*;")
         self.assertIn("Console.printf(", branch)
+
+    def test_a_lower_press_above_the_band_keeps_the_position_and_says_so(self):
+        m = re.search(r"if\s*\(\s*dir\s*>\s*0\s*\)\s*\{", self.ref)
+        upper = braced_block(self.ref, m.start())
+        lower = braced_block(self.ref, self.ref.find("else", m.start() + len(upper)))
+        kept = re.search(r"else\s+if\s*\(\s*switchSeenOpen\s*\)\s*\{", lower)
+        self.assertIsNotNone(kept)
+        branch = braced_block(lower, kept.start())
+        self.assertNotIn("ENCODER_WRITE(", branch)
+        self.assertIn("position kept - check lower switch", branch)
+        self.assertIn("LOWER_SWITCH_REZERO_ABOVE_COUNTS", branch, "the line names the band, not the allowance")
 
     def test_a_reference_starts_the_drift_again(self):
         body = function_body(self.code, "MotionController::positionReferenced") or ""

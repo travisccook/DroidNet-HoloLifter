@@ -59,8 +59,8 @@ bool stallMissedLowerSwitch(bool homed, int32_t position, int32_t switchPos, boo
   return homed && position < switchPos && !pinPressed;
 }
 
-bool rezeroAtLowerSwitch(bool ranOnto, int32_t position, int32_t switchPos, int32_t tolerance) {
-  return ranOnto && position <= switchPos + tolerance;
+bool rezeroAtLowerSwitch(bool ranOnto, int32_t position, int32_t switchPos) {
+  return ranOnto && position <= switchPos + LOWER_SWITCH_REZERO_ABOVE_COUNTS;
 }
 
 bool reanchorAtUpperSwitch(bool ranOnto, int32_t position, int32_t switchPos, int32_t tolerance) {

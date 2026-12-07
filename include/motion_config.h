@@ -47,4 +47,14 @@
 #define LOWER_SWITCH_OVERRUN_COUNTS 40   // the smallest allowance (and 1.0.3's only one)
 #define DRIFT_TOLERANCE_TRAVEL_DIV  20   // allowance = travel / 20, or 40 + rise / 20, when larger
 
+// A homed #HLD or goto that runs onto the lower switch re-zeroes the position
+// there only when the switch reads pressed at most this many counts above
+// home (any landing below home counts: the overrun check let it land). The
+// drift makes the switch read below home, never above it, so a press higher
+// up is a broken or flickering lower wire and the position is kept. Fixed: it
+// never grows with the rise, never exceeds LOWER_SWITCH_OVERRUN_COUNTS, and
+// stays under the 100-count margin of a bottom check on the position, so a
+// lift stopped above it is never reported at home.
+#define LOWER_SWITCH_REZERO_ABOVE_COUNTS 40
+
 #endif

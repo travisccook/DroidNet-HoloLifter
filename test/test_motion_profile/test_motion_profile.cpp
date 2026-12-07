@@ -353,33 +353,65 @@ void test_a_dead_lower_switch_is_still_caught() {
 // A homed #HLD that runs onto the lower switch takes the switch as the
 // position reference again, as homing did: the drift never outlives a trip.
 void test_landing_on_the_lower_switch_rezeroes() {
-  const int32_t tol = driftTolerance(TRAVEL);
-  TEST_ASSERT_TRUE(rezeroAtLowerSwitch(true, -49, SWITCH_POS, tol));   // the drifted landings
-  TEST_ASSERT_TRUE(rezeroAtLowerSwitch(true, -23, SWITCH_POS, tol));
-  TEST_ASSERT_TRUE(rezeroAtLowerSwitch(true, SWITCH_POS, SWITCH_POS, tol));
-  TEST_ASSERT_TRUE(rezeroAtLowerSwitch(true, SWITCH_POS + tol, SWITCH_POS, tol));
+  const int32_t tol = driftTolerance(TRAVEL), band = LOWER_SWITCH_REZERO_ABOVE_COUNTS;
+  TEST_ASSERT_TRUE(rezeroAtLowerSwitch(true, -49, SWITCH_POS));   // the drifted landings
+  TEST_ASSERT_TRUE(rezeroAtLowerSwitch(true, -23, SWITCH_POS));
+  TEST_ASSERT_TRUE(rezeroAtLowerSwitch(true, SWITCH_POS, SWITCH_POS));
+  TEST_ASSERT_TRUE(rezeroAtLowerSwitch(true, SWITCH_POS + 3, SWITCH_POS));   // a re-anchored descent
+  TEST_ASSERT_TRUE(rezeroAtLowerSwitch(true, SWITCH_POS + band, SWITCH_POS));
   // below the overrun line, the raw pin was already pressed (debouncing): the
   // check let it land, so it counts
-  TEST_ASSERT_TRUE(rezeroAtLowerSwitch(true, SWITCH_POS - tol - 15, SWITCH_POS, tol));
-  TEST_ASSERT_TRUE(rezeroAtLowerSwitch(true, 90, 100, 40));             // measured from switchPos
+  TEST_ASSERT_TRUE(rezeroAtLowerSwitch(true, SWITCH_POS - tol - 15, SWITCH_POS));
+  TEST_ASSERT_TRUE(rezeroAtLowerSwitch(true, 140, 100));             // measured from switchPos
 }
 
 // Pressed far above where homing found it: a broken or unplugged lower wire
 // (it reads pressed), not the switch. The position is kept.
 void test_lower_switch_pressed_far_above_keeps_the_position() {
-  const int32_t tol = driftTolerance(TRAVEL);
-  TEST_ASSERT_FALSE(rezeroAtLowerSwitch(true, SWITCH_POS + tol + 1, SWITCH_POS, tol));
-  TEST_ASSERT_FALSE(rezeroAtLowerSwitch(true, 1500, SWITCH_POS, tol));
-  TEST_ASSERT_FALSE(rezeroAtLowerSwitch(true, 141, 100, 40));
+  TEST_ASSERT_FALSE(rezeroAtLowerSwitch(true, SWITCH_POS + LOWER_SWITCH_REZERO_ABOVE_COUNTS + 1, SWITCH_POS));
+  TEST_ASSERT_FALSE(rezeroAtLowerSwitch(true, 1500, SWITCH_POS));
+  TEST_ASSERT_FALSE(rezeroAtLowerSwitch(true, 141, 100));
+}
+
+// The band above home: fixed, no wider than the smallest overrun allowance,
+// and under the 100-count margin of a bottom check on the position (a lift
+// re-zeroed from inside the band was within that margin anyway).
+void test_the_band_above_home_is_small_and_fixed() {
+  TEST_ASSERT_TRUE(LOWER_SWITCH_REZERO_ABOVE_COUNTS >= 0);
+  TEST_ASSERT_TRUE(LOWER_SWITCH_REZERO_ABOVE_COUNTS <= LOWER_SWITCH_OVERRUN_COUNTS);
+  TEST_ASSERT_TRUE(LOWER_SWITCH_REZERO_ABOVE_COUNTS < 100);
+}
+
+// The drift makes the lower switch read BELOW home (up moves count short),
+// never above it, so only a few counts above home are a landing. A switch
+// pressed higher is a broken or flickering wire however far the lift has
+// risen since the last reference: the position is kept, so a bottom check
+// on it (pos within 100 counts) still sees a raised lift. The allowance for
+// the drift grows with the rise (about 190 counts after one full raise, 440
+// after that and 5,000 counts of gotos, 1,500 after ten full sweeps); the
+// band above home does not.
+void test_lower_switch_pressed_above_the_band_keeps_the_position_at_any_rise() {
+  const int32_t rises[] = {0, TRAVEL, TRAVEL + 5000, 10 * 2 * TRAVEL, 50000, INT32_MAX};
+  const int32_t pressedAt[] = {SWITCH_POS + LOWER_SWITCH_REZERO_ABOVE_COUNTS + 1, 180, 400, 1400, 2900};
+  for (int32_t rise : rises) {
+    const int32_t allowance = driftAllowance(TRAVEL, rise);
+    TEST_ASSERT_TRUE(allowance > LOWER_SWITCH_REZERO_ABOVE_COUNTS);
+    for (int32_t pos : pressedAt) {
+      TEST_ASSERT_FALSE(lowerSwitchMissed(pos, SWITCH_POS, allowance));   // the #HLD stops on it
+      TEST_ASSERT_FALSE(rezeroAtLowerSwitch(true, pos, SWITCH_POS));      // and keeps the position
+    }
+    // below home the allowance still decides how far a landing may be
+    TEST_ASSERT_FALSE(lowerSwitchMissed(SWITCH_POS - allowance, SWITCH_POS, allowance));
+    TEST_ASSERT_TRUE(rezeroAtLowerSwitch(true, SWITCH_POS - allowance, SWITCH_POS));
+  }
 }
 
 // A #HLD that starts on the switch (pressed before the move) meets no new
 // reference: the lift is where the last landing left it, coast included.
 void test_a_down_that_starts_on_the_switch_keeps_the_position() {
-  const int32_t tol = driftTolerance(TRAVEL);
-  TEST_ASSERT_FALSE(rezeroAtLowerSwitch(false, -8, SWITCH_POS, tol));
-  TEST_ASSERT_FALSE(rezeroAtLowerSwitch(false, -49, SWITCH_POS, tol));
-  TEST_ASSERT_FALSE(rezeroAtLowerSwitch(false, SWITCH_POS, SWITCH_POS, tol));
+  TEST_ASSERT_FALSE(rezeroAtLowerSwitch(false, -8, SWITCH_POS));
+  TEST_ASSERT_FALSE(rezeroAtLowerSwitch(false, -49, SWITCH_POS));
+  TEST_ASSERT_FALSE(rezeroAtLowerSwitch(false, SWITCH_POS, SWITCH_POS));
 }
 
 // 50 counts lost on every trip: with the re-zero no landing is ever more than
@@ -390,7 +422,7 @@ void test_rezero_keeps_the_drift_to_one_trip() {
   for (int trip = 0; trip < 20; trip++) {
     int32_t landing = onSwitch - perTrip;
     TEST_ASSERT_FALSE(lowerSwitchMissed(landing, SWITCH_POS, tol));
-    onSwitch = rezeroAtLowerSwitch(true, landing, SWITCH_POS, tol) ? SWITCH_POS : landing;
+    onSwitch = rezeroAtLowerSwitch(true, landing, SWITCH_POS) ? SWITCH_POS : landing;
   }
   TEST_ASSERT_TRUE(lowerSwitchMissed(SWITCH_POS - 4 * perTrip, SWITCH_POS, tol));
 }
@@ -535,7 +567,7 @@ static bool simDownLands(const SimLift& l, int32_t allowance) {
   const int32_t coast = 25;   // counted past the trigger before the debounced stop (seen 10-25)
   const int32_t landing = l.counted - (l.real - SWITCH_POS) - coast;
   return !lowerSwitchMissed(landing, SWITCH_POS, allowance)
-      && rezeroAtLowerSwitch(true, landing, SWITCH_POS, allowance);
+      && rezeroAtLowerSwitch(true, landing, SWITCH_POS);
 }
 
 // Thirty full-height slider sweeps (#HLG2940, #HLG40), with a #HLD possible
@@ -690,6 +722,8 @@ int main(int, char**) {
   RUN_TEST(test_a_dead_lower_switch_is_still_caught);
   RUN_TEST(test_landing_on_the_lower_switch_rezeroes);
   RUN_TEST(test_lower_switch_pressed_far_above_keeps_the_position);
+  RUN_TEST(test_the_band_above_home_is_small_and_fixed);
+  RUN_TEST(test_lower_switch_pressed_above_the_band_keeps_the_position_at_any_rise);
   RUN_TEST(test_a_down_that_starts_on_the_switch_keeps_the_position);
   RUN_TEST(test_rezero_keeps_the_drift_to_one_trip);
   RUN_TEST(test_clearing_a_missed_lower_switch_drops_homing);

@@ -99,7 +99,10 @@ Red and black are motor power, not encoder power. Wrong wiring destroys parts.
   stop at the soft limits.
 - The encoder drifts a little on every rise, so the switches are the position
   reference: a homed `#HLD`, `#HLU` or goto that runs onto its switch
-  re-zeroes (lower) or re-anchors (upper) there. `#HLX` after "Lower switch did
+  re-zeroes (lower) or re-anchors (upper) there. The lower switch re-zeroes
+  only within `LOWER_SWITCH_REZERO_ABOVE_COUNTS` (40) above home, never the
+  growing allowance: the drift carries it below home, and a press higher up
+  (a broken wire) keeps the position, so a raised lift never reads as home. `#HLX` after "Lower switch did
   not trigger" drops homing, so the next `#HLD` runs onto the switch and
   zeroes there; every other `#HLX` keeps homing.
 - Limit switches are normally closed: LOW = not triggered, HIGH = triggered

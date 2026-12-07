@@ -305,12 +305,15 @@ switch:
     #HLX         after either "Lower switch did not trigger", the lift is no
                  longer homed (#HLX, above)
 
-A switch pressed far from where it should be is no reference: more than
-the allowance above home at the lower switch, or below where homing found
-it at the upper one, is what a broken switch wire looks like (it reads
-pressed anywhere). The position is then kept, and the console prints
-"Lower switch pressed at <n>, over <t> above home: position kept - check
-lower switch" (or the upper switch's line). All these lines are console
+A switch pressed far from where it should be is no reference: more than 40
+counts above home at the lower switch, or more than the allowance below
+where homing found it at the upper one, is what a broken switch wire looks
+like (it reads pressed anywhere). The 40 at the lower switch is fixed: the
+drift carries that switch below home, never above it, so it does not grow
+with the rise as the allowance does, and a press at half height after a long
+run of gotos is never taken for home. The position is then kept, and the
+console prints "Lower switch pressed at <n>, over 40 above home: position
+kept - check lower switch" (or the upper switch's line, with the allowance). All these lines are console
 lines: on the mesh they reach only the WCB that last sent the lift a
 command, as remote-terminal lines (USB console, below).
 
