@@ -557,6 +557,202 @@ void test_reboot_keeps_hw_and_retires_everything() {
   TEST_ASSERT_FALSE(again.foreignStop());   // clear at boot
 }
 
+// ---- The gate, fix 2, expiry and ERROR ----
+
+static Status mid()          { return snap(State::IDLE, 1000, true, false, false, false); }
+static Status rising()       { return snap(State::MOVING_UP, 800, true, false, false, true); }
+static Status downNotHomed() { return snap(State::IDLE, 0, false, false, true, false); }
+
+// Each line, sent from `from` on lift `s`, gets action `a`
+static void expectEach(LiftGuard& g, uint8_t from, GuardAction a, const Status& s, const char* const* lines, size_t n) {
+  char msg[48];
+  for (size_t i = 0; i < n; i++) {
+    snprintf(msg, sizeof(msg), "%s from %u", lines[i], (unsigned)from);
+    TEST_ASSERT_EQUAL_MESSAGE((int)a, (int)send(g, from, lines[i], s).action, msg);
+  }
+}
+#define EXPECT_EACH(g, from, a, s, ...) do {                                    \
+    const char* l_[] = {__VA_ARGS__};                                           \
+    expectEach((g), (from), (a), (s), l_, sizeof(l_) / sizeof(l_[0]));          \
+  } while (0)
+
+void test_gate_upward_lines() {
+  struct Up { const char* line; Status s; };
+  const Up ups[] = {{"#HLU", down()}, {"#HLH", down()}, {"#HLG2000", down()}, {"#HLG50", downNotHomed()},
+                    {"#HLG-100", downNotHomed()}};   // not homed: it homes going up first
+  const uint8_t senders[] = {1, 2, 3};
+  char msg[48];
+  for (int live = 0; live <= 1; live++) {
+    FakeStore st(2, 5);
+    LiftGuard g(st);
+    g.begin();
+    if (live) ASSERT_ANSWER(1, grant(g, 6));
+    for (const Up& u : ups) {
+      for (uint8_t from : senders) {
+        snprintf(msg, sizeof(msg), "%s from %u, live %d", u.line, (unsigned)from, live);
+        GuardAction want = live && from == 2 ? GuardAction::RUN : GuardAction::REFUSE;
+        TEST_ASSERT_EQUAL_MESSAGE((int)want, (int)send(g, from, u.line, u.s).action, msg);
+      }
+    }
+    // A refused line changes nothing
+    TEST_ASSERT_EQUAL_UINT32(live ? 6 : 0, g.permN(T));
+    ASSERT_FLOORS(g, 5, 5);
+    ASSERT_HW(g, st, live ? 6u : 5u, live);
+    TEST_ASSERT_FALSE(g.foreignStop());
+  }
+}
+
+void test_bare_fan_on_is_always_refused_from_the_mesh() {
+  FakeStore st(2, 5);
+  LiftGuard g(st);
+  g.begin();
+  ASSERT_ANSWER(1, grant(g, 6));
+  EXPECT_EACH(g, 1, GuardAction::REFUSE, down(), "#HLF1");
+  EXPECT_EACH(g, 2, GuardAction::REFUSE, down(), "#HLF1");   // the guard node, its permission live
+  EXPECT_EACH(g, 3, GuardAction::REFUSE, down(), "#HLF1");
+  TEST_ASSERT_EQUAL_UINT32(6, g.permN(T));
+  ASSERT_FLOORS(g, 5, 5);
+}
+
+void test_gate_lets_down_and_other_lines_through() {
+  FakeStore st(2, 5);
+  LiftGuard g(st);
+  g.begin();
+  EXPECT_EACH(g, 1, GuardAction::RUN, down(), "#HLD", "#HLS", "#HLF0", "#HLX", "#HLQ", "#HLI", "#HLQDv", "#HLZP1",
+              "#HLR", "#HLV128", "#HLSAVE", "#HLP", "#HLL", "#HLE", "#HL?", "#HLM50", "#HLON", "#HLOF", "#HLLOAD",
+              "#HLCFGRST");
+  // Down, or to where it is, on a homed lift
+  EXPECT_EACH(g, 1, GuardAction::RUN, mid(), "#HLG500", "#HLG1000", "#HLG-100");
+  TEST_ASSERT_EQUAL_UINT32(0, g.permN(T));
+}
+
+void test_console_is_never_gated() {
+  FakeStore st(2, 5);
+  LiftGuard g(st);
+  g.begin();
+  EXPECT_EACH(g, 0, GuardAction::RUN, down(), "#HLU", "#HLH", "#HLG5000", "#HLF1", "#HLF1,99");
+  EXPECT_EACH(g, 0, GuardAction::RUN, downNotHomed(), "#HLG50");
+  ASSERT_HW(g, st, 5, 0);
+  ASSERT_FLOORS(g, 5, 5);
+  TEST_ASSERT_EQUAL_UINT32(0, g.permN(T));
+}
+
+void test_guard_off_gates_nothing() {
+  FakeStore st(0, 0);
+  LiftGuard g(st);
+  g.begin();
+  EXPECT_EACH(g, 7, GuardAction::RUN, down(), "#HLU", "#HLH", "#HLG5000", "#HLF1", "#HLF1,3");
+  EXPECT_EACH(g, 7, GuardAction::RUN, downNotHomed(), "#HLG50");
+  ASSERT_HW(g, st, 0, 0);
+}
+
+void test_mesh_down_while_lowering_is_end_only() {
+  FakeStore st(2, 5);
+  LiftGuard g(st);
+  g.begin();
+  ASSERT_ANSWER(1, grant(g, 6));
+  ASSERT_ACTION(GuardAction::RUN_END_ONLY, send(g, 1, "#HLD", lowering()));
+  TEST_ASSERT_EQUAL_UINT32(0, g.permN(T));   // the line still ends the permission
+  ASSERT_FLOORS(g, 6, 6);
+  TEST_ASSERT_TRUE(g.foreignStop());
+  ASSERT_ACTION(GuardAction::RUN_END_ONLY, send(g, 2, "#HLD", lowering()));   // the guard node's too
+  ASSERT_ACTION(GuardAction::RUN, send(g, 1, "#HLD", rising()));              // lowering only
+  EXPECT_EACH(g, 1, GuardAction::RUN, lowering(), "#HLS", "#HLF0");          // #HLD only
+  ASSERT_ACTION(GuardAction::RUN, send(g, 2, "#HLQDv,@"));
+  ASSERT_ANSWER(1, grant(g, 7));
+  ASSERT_ACTION(GuardAction::RUN, send(g, 0, "#HLD", lowering()));   // the console's runs, and ends
+  TEST_ASSERT_EQUAL_UINT32(0, g.permN(T));
+  ASSERT_FLOORS(g, 7, 7);
+  TEST_ASSERT_FALSE(g.foreignStop());
+  FakeStore offStore(0, 0);
+  LiftGuard off(offStore);
+  off.begin();
+  ASSERT_ACTION(GuardAction::RUN_END_ONLY, send(off, 1, "#HLD", lowering()));
+  TEST_ASSERT_FALSE(off.foreignStop());
+  ASSERT_ACTION(GuardAction::RUN, send(off, 0, "#HLD", lowering()));
+}
+
+void test_tick_expiry() {
+  FakeStore st(2, 5);
+  LiftGuard g(st);
+  g.begin();
+  ASSERT_ANSWER(1, grant(g, 6, down(), 1000));   // 10 s from 1000
+  TEST_ASSERT_EQUAL_UINT32(6, g.permN(10999));
+  g.tick(10999, down());
+  TEST_ASSERT_EQUAL_UINT32(6, g.permN(10999));
+  ASSERT_FLOORS(g, 5, 5);
+  g.tick(11000, down());
+  TEST_ASSERT_EQUAL_UINT32(0, g.permN(11000));
+  ASSERT_FLOORS(g, 6, 6);
+  ASSERT_HW(g, st, 6, 1);
+  ASSERT_ANSWER(1, grant(g, 7, down(), 20000));
+  ASSERT_ACTION(GuardAction::RUN, send(g, 2, "#HLU", down(), 29999));
+  ASSERT_ACTION(GuardAction::REFUSE, send(g, 2, "#HLU", down(), 30000));   // onLine sees the expiry itself
+  ASSERT_FLOORS(g, 7, 7);
+}
+
+void test_permission_expiry_across_millis_wrap() {
+  const uint32_t at = 4294962296UL;   // 5 s before millis() wraps
+  FakeStore st(2, 5);
+  LiftGuard g(st);
+  g.begin();
+  ASSERT_ANSWER(1, grant(g, 6, down(), at));   // 10 s: until 5000 after the wrap
+  const uint32_t live[] = {at, 4294967295UL, 0, 4999};
+  for (uint32_t now : live) TEST_ASSERT_EQUAL_UINT32(6, g.permN(now));
+  TEST_ASSERT_EQUAL_UINT32(0, g.permN(5000));
+  ASSERT_ACTION(GuardAction::RUN, send(g, 2, "#HLU", down(), 0));
+  g.tick(4999, down());
+  TEST_ASSERT_EQUAL_UINT32(6, g.permN(4999));
+  g.tick(5000, down());
+  TEST_ASSERT_EQUAL_UINT32(0, g.permN(5000));
+  ASSERT_FLOORS(g, 6, 6);
+}
+
+void test_tick_error_ends_once() {
+  FakeStore st(2, 5);
+  LiftGuard g(st);
+  g.begin();
+  ASSERT_ANSWER(1, grant(g, 6));
+  g.tick(T, fault());
+  TEST_ASSERT_EQUAL_UINT32(0, g.permN(T));
+  ASSERT_FLOORS(g, 6, 6);
+  g.tick(T + 100, fault());   // again: no change, no write
+  TEST_ASSERT_EQUAL_UINT32(0, g.permN(T + 100));
+  ASSERT_FLOORS(g, 6, 6);
+  ASSERT_HW(g, st, 6, 1);
+  TEST_ASSERT_EQUAL(0, st.guardWrites);
+  TEST_ASSERT_FALSE(g.foreignStop());
+  // A line does tick's work first: on a lift in ERROR it ends the permission
+  ASSERT_ANSWER(1, grant(g, 7));
+  ASSERT_ACTION(GuardAction::RUN, send(g, 1, "#HLX", fault()));
+  TEST_ASSERT_EQUAL_UINT32(0, g.permN(T));
+  ASSERT_FLOORS(g, 7, 7);
+  // The end holds while ERROR lasts: a close-ask's fan-on number is retired
+  // by the next line before it can count
+  ASSERT_ANSWER(0, send(g, 2, "#HLA8,0,k,@", fault()));
+  ASSERT_FLOORS(g, 8, 7);
+  ASSERT_ACTION(GuardAction::REFUSE, send(g, 2, "#HLF1,8", fault()));
+  ASSERT_FLOORS(g, 8, 8);
+}
+
+void test_would_gate() {
+  FakeStore st(2, 5);
+  LiftGuard g(st);
+  g.begin();
+  const Status at100 = snap(State::IDLE, 100, true, false, false, false);
+  const char* gated[] = {"#HLU", "#HLH", "#HLF1", "#HLF1,3", "#HLG5000"};
+  const char* notGated[] = {"#HLG50", "#HLG100", "#HLD", "#HLQ", "#HLS", "#HLF0", "#HLQDv", "#HLA6,10,v,@",
+                            "#HLAG3", "#HLF1,0"};
+  for (const char* l : gated) TEST_ASSERT_TRUE_MESSAGE(g.wouldGate(l, at100), l);
+  for (const char* l : notGated) TEST_ASSERT_FALSE_MESSAGE(g.wouldGate(l, at100), l);
+  TEST_ASSERT_TRUE(g.wouldGate("#HLG-100", downNotHomed()));   // not homed: it homes going up first
+  FakeStore offStore(0, 5);
+  LiftGuard off(offStore);
+  off.begin();
+  for (const char* l : gated) TEST_ASSERT_FALSE_MESSAGE(off.wouldGate(l, at100), l);
+  TEST_ASSERT_FALSE(off.wouldGate("#HLG-100", downNotHomed()));
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_parse_guard_set);
@@ -591,5 +787,15 @@ int main() {
   RUN_TEST(test_end_and_end_from);
   RUN_TEST(test_early_stops_from_two_senders_set_foreign_stop);
   RUN_TEST(test_reboot_keeps_hw_and_retires_everything);
+  RUN_TEST(test_gate_upward_lines);
+  RUN_TEST(test_bare_fan_on_is_always_refused_from_the_mesh);
+  RUN_TEST(test_gate_lets_down_and_other_lines_through);
+  RUN_TEST(test_console_is_never_gated);
+  RUN_TEST(test_guard_off_gates_nothing);
+  RUN_TEST(test_mesh_down_while_lowering_is_end_only);
+  RUN_TEST(test_tick_expiry);
+  RUN_TEST(test_permission_expiry_across_millis_wrap);
+  RUN_TEST(test_tick_error_ends_once);
+  RUN_TEST(test_would_gate);
   return UNITY_END();
 }

@@ -103,6 +103,11 @@ void LiftGuard::fullEnd() {
   if (fanFloor_ < hw_) fanFloor_ = hw_;
 }
 
+void LiftGuard::tick(uint32_t nowMs, const Status& s) {
+  // A full end again ends nothing new and writes nothing
+  if (s.state == State::ERROR || (permN_ != 0 && permN(nowMs) == 0)) fullEnd();
+}
+
 void LiftGuard::end(uint32_t nowMs) { endFrom(0, nowMs); }
 
 void LiftGuard::endFrom(uint8_t sender, uint32_t /*nowMs*/) {
@@ -152,8 +157,22 @@ GuardResult LiftGuard::closeAsk(const GuardLine& g, const Status& s) {
   return r;
 }
 
+// An upward start: #HLU, #HLH, or an #HLG on a lift not homed (it homes going
+// up first) or to a target above where the lift is.
+static bool isUpward(const LiftCmd& c, const Status& s) {
+  return c.cmd == Cmd::UP || c.cmd == Cmd::HOME || (c.cmd == Cmd::GOTO && (!s.homed || c.value > s.pos));
+}
+
+bool LiftGuard::wouldGate(const char* line, const Status& s) const {
+  if (guard_ == 0) return false;
+  GuardLine g;
+  if (parseGuardLine(line, g)) return g.kind == GuardLine::Kind::FAN_ON;
+  LiftCmd c;
+  return parseLift(line, c) && (c.cmd == Cmd::FAN_ON || isUpward(c, s));
+}
+
 GuardResult LiftGuard::onLine(uint8_t sender, const char* line, const Status& s, uint32_t nowMs) {
-  if (permN_ != 0 && permN(nowMs) == 0) fullEnd();   // an expired permission ends first
+  tick(nowMs, s);   // expiry and ERROR end first, so this line meets the ended permission
   GuardResult r;
   GuardLine g;
   if (parseGuardLine(line, g)) {
@@ -177,8 +196,19 @@ GuardResult LiftGuard::onLine(uint8_t sender, const char* line, const Status& s,
     return r;
   }
   LiftCmd c;
-  if (parseLift(line, c) && (c.cmd == Cmd::STOP || c.cmd == Cmd::DOWN || c.cmd == Cmd::FAN_OFF)) {
+  if (!parseLift(line, c)) return r;
+  if (c.cmd == Cmd::STOP || c.cmd == Cmd::DOWN || c.cmd == Cmd::FAN_OFF) {
     endFrom(sender, nowMs);
+    // Fix 2, guard on or off: a mesh #HLD while lowering is not run again, since
+    // moveDown would reset the stall baseline and the move timeout
+    if (c.cmd == Cmd::DOWN && sender != 0 && s.state == State::MOVING_DOWN) r.action = GuardAction::RUN_END_ONLY;
+    return r;
+  }
+  // The gate: from the mesh, a bare #HLF1 never runs, and an upward start runs
+  // only from the guard node while a permission is live. A refusal changes nothing.
+  if (guard_ != 0 && sender != 0) {
+    bool mayRise = fromGuard(sender) && permN(nowMs) != 0;
+    if (c.cmd == Cmd::FAN_ON || (isUpward(c, s) && !mayRise)) r.action = GuardAction::REFUSE;
   }
   return r;
 }

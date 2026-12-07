@@ -1,6 +1,7 @@
 // The lift guard (docs/SERIAL_COMMANDS.md): the grammar and texts of #HLAG<node>,
 // the grant and close-ask #HLA<n>,<s>,<var>[,<c>] and the numbered fan-on #HLF1,<n>,
-// and the state they act on: the guard node, hw, the floors, the permission.
+// the state they act on (the guard node, hw, the floors, the permission), and
+// the gate on mesh lines that raise the lift or power the fan.
 // Pure C++: no Arduino headers, tested in the native env.
 #ifndef LIFT_GUARD_H
 #define LIFT_GUARD_H
@@ -28,7 +29,9 @@ bool parseGuardLine(const char* line, GuardLine& out);
 // Format "<c>V,<var>,<d>" (d 0-2) into out, no trailing CR. Length, or -1.
 int formatGuardAnswer(const DownQuery& q, uint8_t d, char* out, size_t outSize);
 
-// What the caller does with a line. DONE: a handled #HLAG (no run, no answer).
+// What the caller does with a line. RUN_END_ONLY: a mesh #HLD while the lift is
+// lowering, already ended here and not run again. DONE: a handled #HLAG (no
+// run, no answer).
 enum class GuardAction : uint8_t { RUN, RUN_END_ONLY, REFUSE, ANSWER, DONE };
 
 struct GuardResult {
@@ -55,10 +58,19 @@ class LiftGuard {
   void begin();   // load; a stored guard above 20 reads as 0; floors = hw
 
   // One normalized line from `sender` (0 = the lift's own console or hl).
+  // Does tick's work first. With the guard on, a mesh sender's line the gate
+  // checks is refused unless it is an upward start from the guard node while
+  // a permission is live, or #HLF1,<n> from the guard node with
+  // fanFloor < n <= hw.
   GuardResult onLine(uint8_t sender, const char* line, const Status& s, uint32_t nowMs);
+  void tick(uint32_t nowMs, const Status& s);     // a full end on expiry or ERROR; again, no change
   void end(uint32_t nowMs);                       // a full end from the lift itself
   void endFrom(uint8_t sender, uint32_t nowMs);   // a full end; a mesh sender other than the
                                                   // guard node, with the guard on, sets foreignStop
+
+  // The guard is on and `line` is one the gate checks: #HLU, #HLH, an upward
+  // #HLG, #HLF1, #HLF1,<n>. Whoever sends it, permission or not.
+  bool wouldGate(const char* line, const Status& s) const;
 
   uint8_t  guardNode() const { return guard_; }
   uint32_t hw() const { return hw_; }
