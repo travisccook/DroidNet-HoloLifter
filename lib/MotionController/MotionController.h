@@ -129,7 +129,8 @@ public:
     /**
      * Clear error state and return to IDLE. Keeps homing, except after
      * "Lower switch did not trigger" (1.1.0): then the lift is no longer
-     * homed, so the next down runs onto the lower switch and zeroes there
+     * homed, so the next down runs onto the lower switch and zeroes there,
+     * and the next up, home or goto homes first (a full rise)
      * @return false if the fault cannot be cleared (no motor driver)
      */
     bool clearError();
@@ -273,9 +274,13 @@ private:
     int32_t softLimitUpper;   // Highest allowed position (upper switch - margin)
     int32_t softLimitMargin;  // Configurable margin from hard limits
     int32_t homedTravel;      // Switch-to-switch travel measured by homing (0 = not homed)
-    bool switchSeenOpen;      // The switch this manual move runs toward has read open during
-                              // the move (it ran onto the switch, not started on it); setState
-                              // clears it when MANUAL_UP or MANUAL_DOWN starts
+    bool switchSeenOpen;      // The switch this move runs toward has read open during the move
+                              // (it ran onto the switch, not started on it); setState clears it
+                              // when MANUAL_UP or MANUAL_DOWN starts, gotoPosition when a goto
+                              // starts from rest or turns round
+    int32_t riseSinceRef;     // Counted rise since the position was last referenced (homing, or a
+                              // switch a homed move ran onto): sizes driftAllowance() (1.1.0)
+    int32_t riseTrackPos;     // The position trackRise() last read
 
     bool motorMissing;        // motorFault(): the driver never started
     bool lowerSwitchFault;    // The ERROR is "Lower switch did not trigger": clearError() drops homing
@@ -319,6 +324,18 @@ private:
     void cancelPendingMoves();  // Drop moves queued behind homing (stop/error/home)
     void applyMargin(int32_t margin);  // Set margin; if homed, move the soft limits with it
     void dropHoming();  // Not homed any more: the travel and both switch positions are forgotten
+    void lowerSwitchError(bool stalled);  // "Lower switch did not trigger": ERROR; #HLX then drops homing
+
+    // ===== The counting drift (1.1.0) =====
+    // Up moves count fewer encoder counts than down moves over the same distance.
+    // Where a homed move runs onto a switch, the position is set to where homing
+    // found that switch; the checks allow for the drift since the last time.
+
+    void trackRise();             // update(): add this pass's upward counts to riseSinceRef while moving
+    int32_t driftAllowance() const;  // motionprofile::driftAllowance(homedTravel, riseSinceRef)
+    void referenceAtSwitch(int8_t dir);  // A homed move stopped on the switch ahead (dir +1 upper,
+                                         // -1 lower): re-anchor or re-zero there if it ran onto it
+    void positionReferenced();    // The position was just set at a switch: the drift starts again
 
     // ===== Helper Functions =====
 

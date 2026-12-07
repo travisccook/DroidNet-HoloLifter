@@ -43,6 +43,22 @@ int32_t driftTolerance(int32_t travel) {
   return (t > LOWER_SWITCH_OVERRUN_COUNTS) ? t : LOWER_SWITCH_OVERRUN_COUNTS;
 }
 
+int32_t driftAllowance(int32_t travel, int32_t riseSinceRef) {
+  int32_t grown = LOWER_SWITCH_OVERRUN_COUNTS +
+                  ((riseSinceRef > 0) ? riseSinceRef / DRIFT_TOLERANCE_TRAVEL_DIV : 0);
+  int32_t least = driftTolerance(travel);
+  return (grown > least) ? grown : least;
+}
+
+int32_t addRise(int32_t riseSinceRef, int32_t delta) {
+  if (delta <= 0) return riseSinceRef;
+  return (riseSinceRef > INT32_MAX - delta) ? INT32_MAX : riseSinceRef + delta;
+}
+
+bool stallMissedLowerSwitch(bool homed, int32_t position, int32_t switchPos, bool pinPressed) {
+  return homed && position < switchPos && !pinPressed;
+}
+
 bool rezeroAtLowerSwitch(bool ranOnto, int32_t position, int32_t switchPos, int32_t tolerance) {
   return ranOnto && position <= switchPos + tolerance;
 }

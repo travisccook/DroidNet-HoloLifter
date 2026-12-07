@@ -464,6 +464,148 @@ void test_reanchored_descent_lands_at_home() {
   TEST_ASSERT_FALSE(lowerSwitchMissed(raisedTo - counted, SWITCH_POS, tol));
 }
 
+// ---- Gotos, and the drift since the last reference (1.1.0) -------------------
+// A Home slider sends #HLG40 ... #HLG2940. A goto stops at its target, short of
+// both switches, so most gotos meet no reference, and every rise still counts
+// short. The allowance for the drift grows with the counted rise since the
+// position was last referenced (homing, or a switch a homed move ran onto): a
+// twentieth of it on top of LOWER_SWITCH_OVERRUN_COUNTS, never less than
+// driftTolerance(travel). The worst rise seen counted 71 short in about 2,950
+// (2.4 %), under half of that twentieth.
+
+void test_drift_allowance_starts_at_the_travel_tolerance() {
+  TEST_ASSERT_EQUAL_INT32(driftTolerance(TRAVEL), driftAllowance(TRAVEL, 0));
+  TEST_ASSERT_EQUAL_INT32(driftTolerance(TRAVEL), driftAllowance(TRAVEL, SOFT_LIMIT_MARGIN));  // homing's own rise
+  TEST_ASSERT_EQUAL_INT32(LOWER_SWITCH_OVERRUN_COUNTS, driftAllowance(0, 0));
+  TEST_ASSERT_EQUAL_INT32(LOWER_SWITCH_OVERRUN_COUNTS, driftAllowance(0, -500));   // never below
+}
+
+void test_drift_allowance_grows_with_the_rise_since_the_reference() {
+  // one full rise that met no switch (stopped at the soft limit)
+  TEST_ASSERT_EQUAL_INT32(LOWER_SWITCH_OVERRUN_COUNTS + TRAVEL / DRIFT_TOLERANCE_TRAVEL_DIV,
+                          driftAllowance(TRAVEL, TRAVEL));
+  TEST_ASSERT_EQUAL_INT32(LOWER_SWITCH_OVERRUN_COUNTS + 50000 / DRIFT_TOLERANCE_TRAVEL_DIV,
+                          driftAllowance(TRAVEL, 50000));
+  TEST_ASSERT_TRUE(driftAllowance(TRAVEL, INT32_MAX) > driftAllowance(TRAVEL, 50000));   // no overflow
+}
+
+void test_the_rise_counts_only_upward_counts() {
+  TEST_ASSERT_EQUAL_INT32(5, addRise(0, 5));
+  TEST_ASSERT_EQUAL_INT32(5, addRise(5, -3));
+  TEST_ASSERT_EQUAL_INT32(5, addRise(5, 0));
+  TEST_ASSERT_EQUAL_INT32(INT32_MAX, addRise(INT32_MAX - 2, 5));   // saturates
+}
+
+// A lift for the slider runs: real is where it is (the switches at SWITCH_POS
+// and TOP), counted what the encoder says, rise the counted rise since the
+// last reference. A rise of n real counts counts n * loss / 2950 short (seen:
+// 25 to 71); down moves count true.
+struct SimLift {
+  int32_t real, counted, rise, loss;
+};
+static SimLift homedAtSoftLower(int32_t loss) { return {SOFT_LOWER, SOFT_LOWER, SOFT_LIMIT_MARGIN, loss}; }
+static const int32_t LOSSES[] = {25, 71};
+
+static int32_t countedRise(const SimLift& l, int32_t realRise) { return realRise - realRise * l.loss / 2950; }
+
+// A goto. Up: until the count reaches target, or until the upper switch,
+// where the goto re-anchors when reanchor is set and reanchorAtUpperSwitch()
+// agrees (1.1.0 before this fix: no re-anchor in a goto). Down: to target.
+static void simGoto(SimLift& l, int32_t target, bool reanchor) {
+  if (target < l.counted) {
+    l.real -= l.counted - target;
+    l.counted = target;
+    return;
+  }
+  int32_t realRise = 0;
+  while (countedRise(l, realRise) < target - l.counted && l.real + realRise < TOP) realRise++;
+  const int32_t counted = l.counted + countedRise(l, realRise);
+  l.rise += counted - l.counted;
+  l.real += realRise;
+  l.counted = counted;
+  if (l.real >= TOP && reanchor && reanchorAtUpperSwitch(true, l.counted, TOP, driftAllowance(TRAVEL, l.rise))) {
+    l.counted = TOP;
+    l.rise = 0;
+  }
+}
+
+// A #HLD from where the lift is: whether it lands on its switch (not missed
+// on any pass before the switch, coast included) and re-zeroes there.
+static bool simDownLands(const SimLift& l, int32_t allowance) {
+  const int32_t coast = 25;   // counted past the trigger before the debounced stop (seen 10-25)
+  const int32_t landing = l.counted - (l.real - SWITCH_POS) - coast;
+  return !lowerSwitchMissed(landing, SWITCH_POS, allowance)
+      && rezeroAtLowerSwitch(true, landing, SWITCH_POS, allowance);
+}
+
+// Thirty full-height slider sweeps (#HLG2940, #HLG40), with a #HLD possible
+// after each. Once the drift passes the soft limit's margin, the rise meets
+// the upper switch, and a goto now re-anchors there too. Before (no re-anchor
+// in a goto, the allowance fixed at the travel's twentieth) a #HLD after a
+// few sweeps stopped in "Lower switch did not trigger".
+void test_full_height_goto_sweeps_still_land() {
+  for (int32_t loss : LOSSES) {
+    SimLift l = homedAtSoftLower(loss);
+    bool reanchored = false;
+    for (int sweep = 0; sweep < 30; sweep++) {
+      simGoto(l, 2940, true);
+      reanchored = reanchored || (l.counted == TOP && l.rise == 0);
+      simGoto(l, SOFT_LOWER, true);
+      TEST_ASSERT_TRUE(simDownLands(l, driftAllowance(TRAVEL, l.rise)));
+      TEST_ASSERT_TRUE(l.real - l.counted <= SOFT_LIMIT_MARGIN + loss);   // a margin and one rise at most
+    }
+    TEST_ASSERT_TRUE(reanchored);
+
+    SimLift old = homedAtSoftLower(loss);
+    int sweeps = 0;
+    while (sweeps < 30 && simDownLands(old, driftTolerance(TRAVEL))) {
+      simGoto(old, 2940, false);
+      simGoto(old, SOFT_LOWER, false);
+      sweeps++;
+    }
+    TEST_ASSERT_TRUE(sweeps < 10);
+  }
+}
+
+// Thirty sweeps between 1000 and 2000 meet no switch at all: only the
+// allowance grown with the rise lets the #HLD after them land. A #HLU after
+// them meets the upper switch far below where homing found it and still
+// takes it as the reference (not "position kept - check upper switch").
+void test_partial_goto_sweeps_still_land() {
+  for (int32_t loss : LOSSES) {
+    SimLift l = homedAtSoftLower(loss);
+    for (int sweep = 0; sweep < 30; sweep++) {
+      simGoto(l, 2000, true);
+      TEST_ASSERT_TRUE(l.real < TOP);   // never met the upper switch
+      simGoto(l, 1000, true);
+      TEST_ASSERT_TRUE(simDownLands(l, driftAllowance(TRAVEL, l.rise)));
+    }
+    TEST_ASSERT_FALSE(simDownLands(l, driftTolerance(TRAVEL)));   // the fixed allowance: ERROR
+
+    const int32_t atSwitch = l.counted + countedRise(l, TOP - l.real);
+    const int32_t rise = l.rise + (atSwitch - l.counted);
+    TEST_ASSERT_TRUE(atSwitch < TOP - driftTolerance(TRAVEL));
+    TEST_ASSERT_TRUE(reanchorAtUpperSwitch(true, atSwitch, TOP, driftAllowance(TRAVEL, rise)));
+  }
+}
+
+// A homed #HLD that stalls below home with the lower switch's pin still open
+// has run onto its end stop under a switch that never read pressed: the same
+// fault as lowerSwitchMissed(), whichever comes first, so #HLX drops homing
+// after either.
+void test_a_stall_below_home_with_the_pin_open_is_a_missed_switch() {
+  TEST_ASSERT_TRUE(stallMissedLowerSwitch(true, SWITCH_POS - 1, SWITCH_POS, false));
+  TEST_ASSERT_TRUE(stallMissedLowerSwitch(true, SWITCH_POS - 100, SWITCH_POS, false));
+  TEST_ASSERT_TRUE(stallMissedLowerSwitch(true, 99, 100, false));   // measured from switchPos
+}
+
+void test_other_stalls_stay_motor_stalled() {
+  TEST_ASSERT_FALSE(stallMissedLowerSwitch(true, SWITCH_POS, SWITCH_POS, false));         // not below home
+  TEST_ASSERT_FALSE(stallMissedLowerSwitch(true, 1500, SWITCH_POS, false));               // jammed mid-travel
+  TEST_ASSERT_FALSE(stallMissedLowerSwitch(true, SWITCH_POS - 100, SWITCH_POS, true));    // the pin reads pressed
+  TEST_ASSERT_FALSE(stallMissedLowerSwitch(false, SWITCH_POS - 100, SWITCH_POS, false));  // not homed
+}
+
 // A lower switch that never triggers (its signal shorted to GND reads "not
 // triggered"): the guard stops the move just past the overrun.
 void test_lower_switch_missed_only_past_the_overrun() {
@@ -557,6 +699,13 @@ int main(int, char**) {
   RUN_TEST(test_upper_switch_pressed_far_below_keeps_the_position);
   RUN_TEST(test_an_up_that_starts_on_the_switch_keeps_the_position);
   RUN_TEST(test_reanchored_descent_lands_at_home);
+  RUN_TEST(test_drift_allowance_starts_at_the_travel_tolerance);
+  RUN_TEST(test_drift_allowance_grows_with_the_rise_since_the_reference);
+  RUN_TEST(test_the_rise_counts_only_upward_counts);
+  RUN_TEST(test_full_height_goto_sweeps_still_land);
+  RUN_TEST(test_partial_goto_sweeps_still_land);
+  RUN_TEST(test_a_stall_below_home_with_the_pin_open_is_a_missed_switch);
+  RUN_TEST(test_other_stalls_stay_motor_stalled);
   RUN_TEST(test_relative_move_clamped_to_soft_limit_ahead);
   RUN_TEST(test_relative_move_never_goes_the_other_way);
   return UNITY_END();
