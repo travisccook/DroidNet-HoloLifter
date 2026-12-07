@@ -7,8 +7,10 @@ Since 1.0.3 a #HLD always ends on the lower limit switch, homed or not, so
 #HLQD can report the lift down after a normal retract: a homed #HLD slows to
 the homing-down speed before the lower soft limit and runs on at that speed
 until the switch stops it, instead of stopping at the soft limit. It stops
-in ERROR if the switch has not triggered LOWER_SWITCH_OVERRUN_COUNTS below
-where homing found it. A relative move never goes the other way.
+in ERROR if the switch has not triggered driftTolerance(travel) below where
+homing found it (1.1.0: a twentieth of the measured travel, at least
+LOWER_SWITCH_OVERRUN_COUNTS; 1.0.3 used the 40 alone, which the lift's
+counting drift overran). A relative move never goes the other way.
 
 Run: python3 -B -m unittest discover -s tools -p 'test_motion_down.py' -v
 """
@@ -67,7 +69,7 @@ class ManualDownEndsOnTheSwitch(unittest.TestCase):
 
     def test_overrun_guard_stops_in_error_before_driving(self):
         m = re.search(r"if\s*\(\s*homed\s*&&\s*motionprofile::lowerSwitchMissed\(\s*ENCODER_READ\(encoder\)\s*,"
-                      r"\s*HOME_OFFSET_COUNTS\s*,\s*LOWER_SWITCH_OVERRUN_COUNTS\s*\)"
+                      r"\s*HOME_OFFSET_COUNTS\s*,\s*motionprofile::driftTolerance\(\s*homedTravel\s*\)\s*\)"
                       r"\s*&&\s*!\s*lowerLimit\.getRawState\(\)\s*\)\s*\{\s*enterErrorState\(",
                       self.down)
         # The raw pin too: a switch that is pressed but still debouncing (20 ms plus a loop pass) must not

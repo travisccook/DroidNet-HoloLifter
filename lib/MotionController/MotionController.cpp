@@ -861,10 +861,13 @@ void MotionController::handleManualDown() {
     // Homed: past the lower soft limit the lift runs on toward the switch.
     // Still not triggered well below where homing found it: the switch (or
     // its wire: a signal shorted to GND never reads triggered) is faulty.
-    // The raw pin must agree: a switch that is pressed but still debouncing
-    // (20 ms plus a loop pass) is not missed; the next pass stops on it above
+    // "Well below" allows for the counting drift (driftTolerance: a
+    // twentieth of the travel, at least 40; 1.0.3's fixed 40 was overrun by
+    // normal descents). The raw pin must agree: a switch that is pressed but
+    // still debouncing (20 ms plus a loop pass) is not missed; the next pass
+    // stops on it above
     if (homed && motionprofile::lowerSwitchMissed(ENCODER_READ(encoder), HOME_OFFSET_COUNTS,
-                                                  LOWER_SWITCH_OVERRUN_COUNTS)
+                                                  motionprofile::driftTolerance(homedTravel))
         && !lowerLimit.getRawState()) {
         enterErrorState("Lower switch did not trigger - check lower switch");
         return;

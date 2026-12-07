@@ -36,6 +36,13 @@ uint8_t manualDownSpeed(bool homed, int32_t remaining, uint8_t cruise, uint8_t s
 // the switch or its wire is faulty, so the move must stop.
 bool lowerSwitchMissed(int32_t position, int32_t switchPos, int32_t maxOverrun);
 
+// How far (counts) the counted position may have drifted from where homing
+// found a limit switch by the time the lift meets that switch again: up moves
+// count fewer counts than down moves over the same distance. travel /
+// DRIFT_TOLERANCE_TRAVEL_DIV, never below LOWER_SWITCH_OVERRUN_COUNTS (also
+// for travel <= 0, not homed). A homed #HLD's maxOverrun (lowerSwitchMissed).
+int32_t driftTolerance(int32_t travel);
+
 // Target of a relative move by delta counts (> 0 up, < 0 down), clamped to
 // the soft limit ahead, and never behind the lift: a lift already past that
 // soft limit (a homed #HLD rests on the lower switch, below the lower soft

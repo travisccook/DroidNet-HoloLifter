@@ -297,13 +297,57 @@ void test_manual_down_never_above_set_speed() {
   TEST_ASSERT_EQUAL_UINT8(slow, manualDownSpeed(false, 5000, slow, SEEK, RAMP));
 }
 
+// A travel as homing measures it on a lift (switch to switch, counted down)
+static const int32_t TRAVEL = 2985;
+
 // From the top all the way to the overrun guard the drive never drops to 0:
 // only the lower switch (or the guard) ends a homed #HLD.
 void test_manual_down_homed_never_stops_short_of_the_switch() {
-  for (int32_t pos = 3000; pos >= SWITCH_POS - LOWER_SWITCH_OVERRUN_COUNTS; pos--) {
+  const int32_t tol = driftTolerance(TRAVEL);
+  for (int32_t pos = 3000; pos >= SWITCH_POS - tol; pos--) {
     TEST_ASSERT_TRUE(manualDownSpeed(true, pos - SOFT_LOWER, 128, SEEK, RAMP) > 0);
-    TEST_ASSERT_FALSE(lowerSwitchMissed(pos, SWITCH_POS, LOWER_SWITCH_OVERRUN_COUNTS));
+    TEST_ASSERT_FALSE(lowerSwitchMissed(pos, SWITCH_POS, tol));
   }
+}
+
+// ---- The counted position drifts (1.1.0) -------------------------------------
+// On a lift, up moves counted 25-50 fewer counts than down moves over the same
+// distance, so the position read at the lower switch fell by about that much
+// on every trip. The fixed 40-count overrun check of 1.0.3 then stopped normal
+// descents in ERROR with the switch pressed 45-50 counts below where homing
+// found it. The tolerance now grows with the measured travel.
+
+void test_drift_tolerance_is_a_twentieth_of_the_travel() {
+  TEST_ASSERT_EQUAL_INT32(20, DRIFT_TOLERANCE_TRAVEL_DIV);
+  TEST_ASSERT_EQUAL_INT32(TRAVEL / 20, driftTolerance(TRAVEL));   // 149
+  TEST_ASSERT_EQUAL_INT32(500, driftTolerance(10000));
+}
+
+void test_drift_tolerance_never_below_the_fixed_overrun() {
+  TEST_ASSERT_EQUAL_INT32(LOWER_SWITCH_OVERRUN_COUNTS, driftTolerance(0));    // not homed
+  TEST_ASSERT_EQUAL_INT32(LOWER_SWITCH_OVERRUN_COUNTS, driftTolerance(-5));
+  TEST_ASSERT_EQUAL_INT32(LOWER_SWITCH_OVERRUN_COUNTS, driftTolerance(2 * SOFT_LIMIT_MARGIN_MIN));
+  TEST_ASSERT_EQUAL_INT32(LOWER_SWITCH_OVERRUN_COUNTS,
+                          driftTolerance(LOWER_SWITCH_OVERRUN_COUNTS * DRIFT_TOLERANCE_TRAVEL_DIV + 19));
+  TEST_ASSERT_EQUAL_INT32(LOWER_SWITCH_OVERRUN_COUNTS + 1,
+                          driftTolerance((LOWER_SWITCH_OVERRUN_COUNTS + 1) * DRIFT_TOLERANCE_TRAVEL_DIV));
+}
+
+// The descents that ended in ERROR: the switch pressed 45-50 counts (and up
+// to 60) below where homing found it is a drifted count, not a missed switch.
+void test_a_drifted_descent_is_not_a_missed_switch() {
+  const int32_t tol = driftTolerance(TRAVEL);
+  for (int32_t pos = SWITCH_POS; pos >= SWITCH_POS - 60; pos--)
+    TEST_ASSERT_FALSE(lowerSwitchMissed(pos, SWITCH_POS, tol));
+  TEST_ASSERT_TRUE(lowerSwitchMissed(SWITCH_POS - 41, SWITCH_POS, LOWER_SWITCH_OVERRUN_COUNTS));  // 1.0.3 did
+}
+
+// A switch that never reads pressed is still caught, just past the tolerance
+void test_a_dead_lower_switch_is_still_caught() {
+  const int32_t tol = driftTolerance(TRAVEL);
+  TEST_ASSERT_FALSE(lowerSwitchMissed(SWITCH_POS - tol, SWITCH_POS, tol));
+  TEST_ASSERT_TRUE(lowerSwitchMissed(SWITCH_POS - tol - 1, SWITCH_POS, tol));
+  TEST_ASSERT_TRUE(lowerSwitchMissed(SWITCH_POS - 1000, SWITCH_POS, tol));
 }
 
 // A lower switch that never triggers (its signal shorted to GND reads "not
@@ -384,6 +428,10 @@ int main(int, char**) {
   RUN_TEST(test_manual_down_never_above_set_speed);
   RUN_TEST(test_manual_down_homed_never_stops_short_of_the_switch);
   RUN_TEST(test_lower_switch_missed_only_past_the_overrun);
+  RUN_TEST(test_drift_tolerance_is_a_twentieth_of_the_travel);
+  RUN_TEST(test_drift_tolerance_never_below_the_fixed_overrun);
+  RUN_TEST(test_a_drifted_descent_is_not_a_missed_switch);
+  RUN_TEST(test_a_dead_lower_switch_is_still_caught);
   RUN_TEST(test_relative_move_clamped_to_soft_limit_ahead);
   RUN_TEST(test_relative_move_never_goes_the_other_way);
   return UNITY_END();

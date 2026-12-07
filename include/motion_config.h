@@ -34,9 +34,15 @@
 // Homing
 #define HOMING_BACKOFF_MAX_COUNTS 150    // Max travel down to get off the upper switch before homing calls it a fault
 
-// Homed #HLD: ERROR if the lower switch has not triggered this many counts
-// below where homing found it (a switch whose signal is shorted to GND never
-// reads triggered). Not yet tried on the lift.
-#define LOWER_SWITCH_OVERRUN_COUNTS 40
+// Homed #HLD: ERROR if the lower switch has not triggered driftTolerance(travel)
+// counts below where homing found it (a switch whose signal is shorted to GND
+// never reads triggered): travel / DRIFT_TOLERANCE_TRAVEL_DIV, at least
+// LOWER_SWITCH_OVERRUN_COUNTS (lib/MotionProfile). On a lift, up moves counted
+// 25-50 fewer counts than down moves over the same distance, so 1.0.3's fixed
+// 40 stopped normal descents in ERROR with the switch pressed 45-50 counts
+// below. 1.1.0: a twentieth of the travel, about 150 counts on a lift of about
+// 3,000. Not yet tried on the lift.
+#define LOWER_SWITCH_OVERRUN_COUNTS 40   // the smallest tolerance (and 1.0.3's only one)
+#define DRIFT_TOLERANCE_TRAVEL_DIV  20   // tolerance = travel / 20 when that is larger
 
 #endif
