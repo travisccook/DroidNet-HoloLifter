@@ -93,8 +93,15 @@ Red and black are motor power, not encoder power. Wrong wiring destroys parts.
 - `down` / `#HLD` always ends on the lower switch (so `#HLQD` can report the
   lift down): homed, it slows before the lower soft limit and runs on at the
   homing-down speed until the switch stops it, and stops in ERROR if the
-  switch has not triggered LOWER_SWITCH_OVERRUN_COUNTS below where homing
-  found it. Gotos, `up` and homing still stop at the soft limits.
+  switch has not triggered `driftAllowance()` below where homing found it
+  (travel/20, or 40 + the rise since the last reference/20 when larger), or
+  stalls below home with the switch's pin open. Gotos, `up` and homing still
+  stop at the soft limits.
+- The encoder drifts a little on every rise, so the switches are the position
+  reference: a homed `#HLD`, `#HLU` or goto that runs onto its switch
+  re-zeroes (lower) or re-anchors (upper) there. `#HLX` after "Lower switch did
+  not trigger" drops homing, so the next `#HLD` runs onto the switch and
+  zeroes there; every other `#HLX` keeps homing.
 - Limit switches are normally closed: LOW = not triggered, HIGH = triggered
   or wire broken. Check them every loop before driving the motor; a move
   toward a triggered switch stops.
