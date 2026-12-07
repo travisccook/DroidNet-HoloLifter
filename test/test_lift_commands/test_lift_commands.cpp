@@ -219,7 +219,8 @@ void test_down_query_prefix_and_the_other_queries() {
   expect("#HLQ", Cmd::Q_STATUS);                         // #HLQ is unchanged
 }
 
-// d = 1 only when the lower switch is pressed and the motor is not driven.
+// d = 1 only when the lower switch is pressed and the motor is not driven
+// (and the upper switch is not pressed: below).
 void test_lift_is_down_only_on_the_switch_and_still() {
   Status s;
   s.lower = true;
@@ -243,6 +244,19 @@ void test_lift_is_down_follows_the_switch_not_homing_or_errors() {
   TEST_ASSERT_FALSE(isLiftDown(s));
   s.upper = false; s.state = State::STOPPED;                                // stopped short of the switch
   TEST_ASSERT_FALSE(isLiftDown(s));
+}
+
+// The switches are normally closed: a broken wire or a lost common GND reads
+// "pressed". Both switches pressed at once is the reading the HoloLifter's
+// checkWiring() calls a wiring fault: never 1, in any state.
+void test_lift_is_not_down_when_both_switches_read_pressed() {
+  Status s;
+  s.lower = true; s.upper = true;
+  const State all[] = {State::IDLE, State::HOMING, State::MOVING, State::MOVING_UP,
+                       State::MOVING_DOWN, State::STOPPED, State::ERROR};
+  for (State st : all) { s.state = st; TEST_ASSERT_FALSE(isLiftDown(s)); }
+  s.upper = false; s.state = State::IDLE;
+  TEST_ASSERT_TRUE(isLiftDown(s));
 }
 
 void test_down_answer_text() {
@@ -330,6 +344,7 @@ int main(int, char**) {
   RUN_TEST(test_down_query_prefix_and_the_other_queries);
   RUN_TEST(test_lift_is_down_only_on_the_switch_and_still);
   RUN_TEST(test_lift_is_down_follows_the_switch_not_homing_or_errors);
+  RUN_TEST(test_lift_is_not_down_when_both_switches_read_pressed);
   RUN_TEST(test_down_answer_text);
   RUN_TEST(test_down_answer_refuses_a_bad_query_or_small_buffer);
   RUN_TEST(test_every_accepted_down_query_answers_safely);

@@ -89,6 +89,11 @@ Red and black are motor power, not encoder power. Wrong wiring destroys parts.
 - Never home on power-up. Homing runs on `home` / `#HLH`, or automatically
   before the first `up` or `goto`. `down` never homes: before homing it runs
   slowly onto the lower switch. Homing state is not saved.
+- `down` / `#HLD` always ends on the lower switch (so `#HLQD` can report the
+  lift down): homed, it slows before the lower soft limit and runs on at the
+  homing-down speed until the switch stops it, and stops in ERROR if the
+  switch has not triggered LOWER_SWITCH_OVERRUN_COUNTS below where homing
+  found it. Gotos, `up` and homing still stop at the soft limits.
 - Limit switches are normally closed: LOW = not triggered, HIGH = triggered
   or wire broken. Check them every loop before driving the motor; a move
   toward a triggered switch stops.

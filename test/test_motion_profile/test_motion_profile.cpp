@@ -258,6 +258,87 @@ void test_homing_travel_must_fit_two_margins() {
   TEST_ASSERT_TRUE(travelPlausible(2985));
 }
 
+// ---- #HLD ends on the lower switch (1.0.3) ----------------------------------
+// Before 1.0.3 a homed #HLD stopped at the lower soft limit, a margin above
+// the point where homing zeroed the position on the lower switch, so the
+// switch was open there and #HLQD answered 0 after every homed down.
+
+static const uint8_t SEEK = MOTOR_HOMING_DOWN_SPEED;
+static const int32_t SWITCH_POS = 0;                          // HOME_OFFSET_COUNTS
+static const int32_t SOFT_LOWER = SWITCH_POS + SOFT_LIMIT_MARGIN;
+
+void test_manual_down_homed_slows_to_seek_speed_before_soft_limit() {
+  TEST_ASSERT_EQUAL_UINT8(255, manualDownSpeed(true, 10 * RAMP, 255, SEEK, RAMP));
+  TEST_ASSERT_TRUE(manualDownSpeed(true, RAMP / 2, 255, SEEK, RAMP) < 255);
+  for (int32_t d = 1; d <= RAMP; d++)
+    TEST_ASSERT_TRUE(manualDownSpeed(true, d, 255, SEEK, RAMP) >= SEEK);
+  TEST_ASSERT_EQUAL_UINT8(SEEK, manualDownSpeed(true, 1, 255, SEEK, RAMP));
+}
+
+void test_manual_down_homed_runs_on_below_soft_limit() {
+  // at or below the soft limit: on at the homing-down speed, not 0
+  TEST_ASSERT_EQUAL_UINT8(SEEK, manualDownSpeed(true, 0, 255, SEEK, RAMP));
+  TEST_ASSERT_EQUAL_UINT8(SEEK, manualDownSpeed(true, -SOFT_LIMIT_MARGIN, 255, SEEK, RAMP));
+  TEST_ASSERT_EQUAL_UINT8(SEEK, manualDownSpeed(true, -1000, 255, SEEK, RAMP));
+}
+
+void test_manual_down_unhomed_runs_at_seek_speed() {
+  TEST_ASSERT_EQUAL_UINT8(SEEK, manualDownSpeed(false, 5000, 255, SEEK, RAMP));
+  TEST_ASSERT_EQUAL_UINT8(SEEK, manualDownSpeed(false, 0, 255, SEEK, RAMP));
+  TEST_ASSERT_EQUAL_UINT8(SEEK, manualDownSpeed(false, -5, 255, SEEK, RAMP));
+}
+
+void test_manual_down_never_above_set_speed() {
+  const uint8_t slow = MOTOR_APPROACH_SPEED;   // the lowest #HLV, below SEEK
+  TEST_ASSERT_TRUE(slow < SEEK);
+  TEST_ASSERT_EQUAL_UINT8(slow, manualDownSpeed(true, 10 * RAMP, slow, SEEK, RAMP));
+  TEST_ASSERT_EQUAL_UINT8(slow, manualDownSpeed(true, 1, slow, SEEK, RAMP));
+  TEST_ASSERT_EQUAL_UINT8(slow, manualDownSpeed(true, -5, slow, SEEK, RAMP));
+  TEST_ASSERT_EQUAL_UINT8(slow, manualDownSpeed(false, 5000, slow, SEEK, RAMP));
+}
+
+// From the top all the way to the overrun guard the drive never drops to 0:
+// only the lower switch (or the guard) ends a homed #HLD.
+void test_manual_down_homed_never_stops_short_of_the_switch() {
+  for (int32_t pos = 3000; pos >= SWITCH_POS - LOWER_SWITCH_OVERRUN_COUNTS; pos--) {
+    TEST_ASSERT_TRUE(manualDownSpeed(true, pos - SOFT_LOWER, 128, SEEK, RAMP) > 0);
+    TEST_ASSERT_FALSE(lowerSwitchMissed(pos, SWITCH_POS, LOWER_SWITCH_OVERRUN_COUNTS));
+  }
+}
+
+// A lower switch that never triggers (its signal shorted to GND reads "not
+// triggered"): the guard stops the move just past the overrun.
+void test_lower_switch_missed_only_past_the_overrun() {
+  TEST_ASSERT_FALSE(lowerSwitchMissed(SOFT_LOWER, SWITCH_POS, LOWER_SWITCH_OVERRUN_COUNTS));
+  TEST_ASSERT_FALSE(lowerSwitchMissed(SWITCH_POS, SWITCH_POS, LOWER_SWITCH_OVERRUN_COUNTS));
+  TEST_ASSERT_FALSE(lowerSwitchMissed(SWITCH_POS - LOWER_SWITCH_OVERRUN_COUNTS, SWITCH_POS,
+                                      LOWER_SWITCH_OVERRUN_COUNTS));
+  TEST_ASSERT_TRUE(lowerSwitchMissed(SWITCH_POS - LOWER_SWITCH_OVERRUN_COUNTS - 1, SWITCH_POS,
+                                     LOWER_SWITCH_OVERRUN_COUNTS));
+  // measured from where homing found the switch
+  TEST_ASSERT_FALSE(lowerSwitchMissed(60, 100, 40));
+  TEST_ASSERT_TRUE(lowerSwitchMissed(59, 100, 40));
+}
+
+void test_relative_move_clamped_to_soft_limit_ahead() {
+  TEST_ASSERT_EQUAL_INT32(1500, relativeTarget(1000, 500, 40, 2945));
+  TEST_ASSERT_EQUAL_INT32(500, relativeTarget(1000, -500, 40, 2945));
+  TEST_ASSERT_EQUAL_INT32(2945, relativeTarget(2800, 500, 40, 2945));
+  TEST_ASSERT_EQUAL_INT32(40, relativeTarget(300, -500, 40, 2945));
+  TEST_ASSERT_EQUAL_INT32(40, relativeTarget(40, -500, 40, 2945));   // at the limit: stays
+}
+
+// A homed #HLD now rests on the lower switch, below the lower soft limit:
+// "down 500" there must not become a move up to the soft limit.
+void test_relative_move_never_goes_the_other_way() {
+  TEST_ASSERT_EQUAL_INT32(5, relativeTarget(5, -500, 40, 2945));        // not 40 (up)
+  TEST_ASSERT_EQUAL_INT32(-8, relativeTarget(-8, -500, 40, 2945));
+  TEST_ASSERT_EQUAL_INT32(2990, relativeTarget(2990, 500, 40, 2945));   // coasted past the upper one
+  // that target is out of range, so gotoPosition() refuses it: no move
+  TEST_ASSERT_FALSE(targetInRange(relativeTarget(5, -500, 40, 2945), 40, 2945));
+  TEST_ASSERT_FALSE(targetInRange(relativeTarget(2990, 500, 40, 2945), 40, 2945));
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_full_cruise_outside_ramp);
@@ -297,5 +378,13 @@ int main(int, char**) {
   RUN_TEST(test_speed_clamped_to_approach_floor);
   RUN_TEST(test_backoff_start_kept_until_switch_releases);
   RUN_TEST(test_homing_travel_must_fit_two_margins);
+  RUN_TEST(test_manual_down_homed_slows_to_seek_speed_before_soft_limit);
+  RUN_TEST(test_manual_down_homed_runs_on_below_soft_limit);
+  RUN_TEST(test_manual_down_unhomed_runs_at_seek_speed);
+  RUN_TEST(test_manual_down_never_above_set_speed);
+  RUN_TEST(test_manual_down_homed_never_stops_short_of_the_switch);
+  RUN_TEST(test_lower_switch_missed_only_past_the_overrun);
+  RUN_TEST(test_relative_move_clamped_to_soft_limit_ahead);
+  RUN_TEST(test_relative_move_never_goes_the_other_way);
   return UNITY_END();
 }

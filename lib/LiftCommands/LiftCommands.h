@@ -84,10 +84,12 @@ bool isWcbCmdChar(char c);
 // anything else, including a bad name or character (no answer is sent).
 bool parseDownQuery(const char* line, DownQuery& out);
 
-// True only when the lower limit switch reads pressed and the motor is not
-// being driven (not HOMING, MOVING, MOVING_UP or MOVING_DOWN). Homing,
-// STOPPED and ERROR do not matter on their own: the switch decides, so a
-// lift that stops short of it answers 0.
+// True only when the lower limit switch reads pressed, the upper one does
+// not (both pressed is a wiring fault), and the motor is not being driven
+// (not HOMING, MOVING, MOVING_UP or MOVING_DOWN). Homing, STOPPED and ERROR
+// do not matter on their own: the switch decides, so a lift that stops
+// short of it answers 0. A broken lower-switch wire reads pressed, so it
+// answers 1 wherever the lift is.
 bool isLiftDown(const Status& s);
 
 // Format the answer "<c>V,<var>,<1|0>" into out (no trailing CR). Returns

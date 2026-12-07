@@ -160,7 +160,9 @@ bool parseDownQuery(const char* line, DownQuery& out) {
 bool isLiftDown(const Status& s) {
   bool driven = s.state == State::HOMING || s.state == State::MOVING ||
                 s.state == State::MOVING_UP || s.state == State::MOVING_DOWN;
-  return s.lower && !driven;
+  // Both switches pressed is a wiring fault (NC switches: a broken wire or
+  // lost GND reads pressed), never "down"
+  return s.lower && !s.upper && !driven;
 }
 
 int formatDownAnswer(const DownQuery& q, bool down, char* out, size_t outSize) {

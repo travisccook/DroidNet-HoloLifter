@@ -91,14 +91,18 @@ public:
     /**
      * Move platform up (manual mode or relative move)
      * @param distance Optional distance to move (0 = continuous until stop/limit)
-     * @return false if refused (ERROR state, or a relative move before homing)
+     * @return false if refused (ERROR state, or a relative move before homing
+     *         or above the upper soft limit)
      */
     bool moveUp(int32_t distance = 0);
 
     /**
      * Move platform down (manual mode or relative move)
-     * @param distance Optional distance to move (0 = continuous until stop/limit)
-     * @return false if refused (ERROR state, or a relative move before homing)
+     * @param distance Optional distance to move (0 = continuous until the
+     *        lower limit switch or a stop; homed, it slows before the lower
+     *        soft limit and runs on onto the switch at the homing-down speed)
+     * @return false if refused (ERROR state, or a relative move before homing
+     *         or below the lower soft limit)
      */
     bool moveDown(int32_t distance = 0);
 

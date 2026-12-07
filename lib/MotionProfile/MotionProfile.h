@@ -17,10 +17,31 @@ uint8_t approachSpeed(int32_t remaining, uint8_t cruise, uint8_t floor, int32_t 
 int16_t gotoSpeed(int32_t error, int8_t dir, uint8_t cruise, uint8_t floor,
                   int32_t rampCounts, int32_t deadband);
 
-// Speed for a manual up/down move. Not homed (no soft limits yet): the
+// Speed for a manual up move. Not homed (no soft limits yet): the
 // safe speed, or cruise if lower. Homed: approachSpeed toward the soft limit.
 uint8_t manualSpeed(bool homed, int32_t remaining, uint8_t cruise, uint8_t floor,
                     int32_t rampCounts, uint8_t unhomedSpeed);
+
+// Speed for a manual down move (#HLD), which always ends on the lower limit
+// switch (the caller stops on it before asking for a speed). remaining =
+// position - lower soft limit. Homed and above the soft limit: approachSpeed
+// with seekSpeed as its floor, so the lift slows to seekSpeed there. Not
+// homed, or at or below the soft limit: seekSpeed, on until the switch.
+// Never above cruise.
+uint8_t manualDownSpeed(bool homed, int32_t remaining, uint8_t cruise, uint8_t seekSpeed,
+                        int32_t rampCounts);
+
+// A homed #HLD that is more than maxOverrun counts below switchPos (where
+// homing found the lower switch) and still has not seen the switch trigger:
+// the switch or its wire is faulty, so the move must stop.
+bool lowerSwitchMissed(int32_t position, int32_t switchPos, int32_t maxOverrun);
+
+// Target of a relative move by delta counts (> 0 up, < 0 down), clamped to
+// the soft limit ahead, and never behind the lift: a lift already past that
+// soft limit (a homed #HLD rests on the lower switch, below the lower soft
+// limit) gets its own position, which a goto then refuses as out of range,
+// instead of a move the other way.
+int32_t relativeTarget(int32_t position, int32_t delta, int32_t lower, int32_t upper);
 
 // Soft-limit margin as stored in config `version`. Version 1 applied the
 // margin twice, so its clearance was 2x the stored value; keep that clearance.

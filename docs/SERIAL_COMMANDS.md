@@ -56,10 +56,16 @@ Motion (silent):
                     or until a stop; if not homed yet, runs homing first and
                     then continues up (#HLS during that homing cancels both;
                     a repeated #HLU during it does not start homing over)
-    #HLD            move down to the lower soft limit (slowing down before it)
-                    or until a stop; if not homed yet, no homing: it runs at
-                    the homing-down speed until the lower limit switch stops
-                    it, zeroes the position there and stays un-homed
+    #HLD            move down onto the lower limit switch, or until a stop.
+                    Homed: slows down to the homing-down speed before the
+                    lower soft limit and runs on at it until the lower
+                    switch stops it (1.0.3; before, it stopped at the soft
+                    limit, short of the switch). If not homed yet, no
+                    homing: it runs at the homing-down speed until the lower
+                    switch stops it, zeroes the position there and stays
+                    un-homed. A homed #HLD whose lower switch has still not
+                    triggered 40 counts below where homing found it stops in
+                    ERROR (error=Lower_switch_did_not_trigger_-_check_lower_switch)
     #HLS            STOP now; also cuts holofan power (fail-safe). Handled
                     ahead of any queued command; moves (U, D, H, G) still
                     queued when it is handled are discarded. A WCB's retry
@@ -86,12 +92,22 @@ still start, #HLQ shows state=ERROR with
 error=Motor_driver_not_found_-_check_I2C_wiring,_then_restart, and every
 move is refused (before 1.0.2 the firmware halted at boot).
 
+New in 1.0.3, and not yet tried on a lift (docs/TESTING_PLAN.md, section 6):
+a homed #HLD ends on the lower switch instead of at the lower soft limit, so
+#HLQD (below) can report the lift down after a retract; the 40-count check
+below where homing found the switch; and the USB console's `down <n>` on a
+lift already below the lower soft limit (resting on the switch) is refused
+instead of moving the lift up to that limit (likewise `up <n>` above the
+upper soft limit).
+
 Configuration (silent; speed and margin auto-save):
 
     #HLV<0-255>     speed, clamped to 50-255 (below 50 the lift stalls uphill)
-    #HLM<n>         soft-limit margin in counts (default 40): the lift stops
-                    n counts short of each limit switch, and gotos outside
-                    that range are refused. Takes effect at once, no re-home.
+    #HLM<n>         soft-limit margin in counts (default 40): #HLU, gotos and
+                    homing stop n counts short of each limit switch, and
+                    gotos outside that range are refused (#HLD alone runs on
+                    onto the lower switch, 1.0.3). Takes effect at once, no
+                    re-home.
                     Range 40 to travel/2 (40-500 before homing); out of
                     range it is ignored (USB `margin n` prints an ERROR), and
                     a stored value out of range is clamped on load.
@@ -135,9 +151,9 @@ answer straight into a variable on the WCB that asked:
                       not a letter or digit, and not ^ , { or space
 
     answer            <c>V,<var>,<d>, for example ;V,liftdown,1
-    d = 1             the lower limit switch reads pressed and the motor is
-                      not being driven (state is not HOMING, MOVING,
-                      MOVING_UP or MOVING_DOWN)
+    d = 1             the lower limit switch reads pressed, the upper one
+                      does not, and the motor is not being driven (state is
+                      not HOMING, MOVING, MOVING_UP or MOVING_DOWN)
     d = 0             anything else, including while the lift is lowering
 
     controller -> WCB1:   ;wHoloLifter,#HLQDliftdown\r
@@ -152,21 +168,28 @@ broadcast chatter. On the USB console, `hl #HLQDliftdown` prints the
 answer line instead.
 
 Not homed, ERROR and STOPPED do not matter on their own: the switch
-decides. A lift that stops short of its lower switch always answers 0.
-That fails safe (a panel that closes only on 1 stays open), but it
-matters where #HLD stops:
+decides. Where each command leaves the lift:
 
-    not homed   #HLD runs down until the lower switch stops it, so the
-                lift rests on the switch and #HLQD can answer 1
-    homed       #HLD stops at the lower soft limit, #HLM counts above the
-                point where the switch closed during homing (40 by
-                default, also the smallest #HLM). If the switch has opened
-                again there, #HLQD answers 0 after every homed #HLD
+    #HLD        on the lower switch, homed or not (since 1.0.3): once it
+                has stopped, #HLQD answers 1
+    #HLH        at the lower soft limit, #HLM counts above the point where
+                homing found the switch, which is open there: 0. Send #HLD
+                after #HLH to settle the lift onto the switch
+    #HLU, #HLG  above the lower soft limit: 0
+    #HLS        wherever it stopped: 1 only if that is on the switch
 
-After a homed #HLD, #HLL tells which case a lift is: lower=1 means #HLQD
-answers 1 there. Keep #HLM at its smallest, 40, for the best chance.
-Untested: whether the switch on the lift still reads pressed at the lower
-soft limit.
+A lift that stops short of its lower switch (a stop while lowering, a
+stall) answers 0. That fails safe: a panel that closes only on 1 stays
+open.
+
+The limit switches are normally closed, so a broken or unplugged
+lower-switch wire reads as pressed: #HLQD then answers 1 wherever the lift
+is, even raised, and a panel gated on the answer would close onto the
+holofan (no worse than closing on a timer, but not safe either). Before
+relying on #HLQD, raise the lift and check that #HLL shows lower=0
+(docs/TESTING_PLAN.md, B2 and B8). Both switches reading pressed is the
+reading the firmware treats as a wiring fault ("Both limit switches
+triggered"); #HLQD answers 0 then.
 
 A malformed #HLQD (no name, a name over 15 characters or with any other
 character, a bad `<c>`) is not a command: like any malformed action it gets
@@ -230,6 +253,11 @@ stop, reset, speed, margin, relay, ...) and adds:
     up <n> / down <n>   relative move by n counts; homed only (before
                         homing: "ERROR Not homed - relative move refused,
                         home first"). Plain up/down behave like #HLU/#HLD.
+                        Clamped to the soft limit ahead; a lift already
+                        past it (resting on the lower switch after down)
+                        stays put with "ERROR Target <pos> below lower
+                        limit <n>" (1.0.3; before, it moved the other way,
+                        up to that limit).
                         n must be a whole number above 0; anything else
                         ("up -100", "up abc") is refused, as is a number
                         that is not one for goto, pos, speed and margin.

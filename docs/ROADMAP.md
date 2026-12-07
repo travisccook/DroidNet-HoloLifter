@@ -68,10 +68,12 @@ lib/NodeConfig, lib/MaintCore, lib/LiftCommands) with this one.
 - Firmware 1.0.3 adds `#HLQD<var>[,<c>]`: "is the lift down?" answered
   straight into a variable on the WCB that asked (`;V,<var>,1` or 0), so a
   WCB stored command can close a dome panel over the lift with IF instead
-  of a timer. It has run only in the native tests. A homed #HLD stops at
-  the lower soft limit, #HLM counts above the switch; whether the switch
-  still reads pressed there decides whether #HLQD can answer 1 after a
-  homed #HLD. Work through docs/TESTING_PLAN.md, section 6, on the lift.
+  of a timer. For that, a homed #HLD now runs on past the lower soft limit
+  onto the lower switch at the homing-down speed (it used to stop at the
+  soft limit, where the switch is open, so #HLQD would have answered 0
+  after every retract), and stops in ERROR if the switch has not triggered
+  40 counts below where homing found it. All of it has run only in the
+  native tests. Work through docs/TESTING_PLAN.md, section 6, on the lift.
 
 ## Possible later work (not planned)
 

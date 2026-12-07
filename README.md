@@ -80,9 +80,10 @@ not yet been compiled for the board or run on the lift. What it changes, and
 what still has to be tried on the lift, is in docs/TESTING_PLAN.md,
 section 5.
 
-Firmware 1.0.3 adds #HLQD (below). It too has passed only the unit tests:
-not yet compiled for the board, run on the lift or tried with a WCB
-(docs/TESTING_PLAN.md, section 6).
+Firmware 1.0.3 adds #HLQD (below), and a homed #HLD now ends on the lower
+limit switch instead of at the soft limit just above it. It too has passed
+only the unit tests: not yet compiled for the board, run on the lift or
+tried with a WCB (docs/TESTING_PLAN.md, section 6).
 
 ---
 
@@ -154,7 +155,10 @@ broadcast-out ports, except #HLQD, which answers only the WCB that asked.
 
 Motion:
 
-    #HLU / #HLD     move up / down to the soft limit, slowing before it
+    #HLU            move up to the soft limit, slowing before it
+    #HLD            move down onto the lower limit switch, slowing before
+                    the soft limit just above it (1.0.3; before, it
+                    stopped at that soft limit)
     #HLS            stop now (also cuts the holofan's power); an error
                     stays an error
     #HLH            run homing
@@ -173,7 +177,8 @@ Holofan power:
 Settings (saved):
 
     #HLV<0-255>     speed; below 50 counts as 50 (the lift stalls uphill)
-    #HLM<n>         stop n counts short of each limit switch (default 40)
+    #HLM<n>         stop n counts short of each limit switch (default 40);
+                    #HLD still runs on onto the lower switch
     #HLCFGRST       reset the saved settings to their defaults
 
 Queries:
@@ -196,9 +201,14 @@ Is the lift down? (1.0.3, not yet tried on a lift):
 
 `<var>` is a WCB variable name: 1-15 letters, digits or underscores. The
 answer goes to that one WCB only, as an ensured unicast, even with replies
-off (#HLZP0). A lift that stops short of its lower switch answers 0, and a
-homed #HLD stops #HLM counts above the switch: check with #HLL after a
-homed #HLD (docs/SERIAL_COMMANDS.md, "#HLQD").
+off (#HLZP0). #HLD leaves the lift on its lower switch, so #HLQD answers 1
+after it; after #HLH the lift rests just above the switch and answers 0
+(send #HLD). A lift that stops short of its lower switch answers 0.
+
+The limit switches are normally closed, so a broken lower-switch wire reads
+as pressed and #HLQD then answers 1 wherever the lift is, even raised.
+Before relying on it, raise the lift and check that #HLL shows lower=0
+(docs/SERIAL_COMMANDS.md, "#HLQD").
 
 Node settings (saved):
 

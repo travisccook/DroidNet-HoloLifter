@@ -16,7 +16,9 @@ environment and Unity:
     -------------------   ----------------------------------------------
     test_lift_commands    #HL parser and reply formatting; #HLQD's
                           parser, "down" decision and answer text
-    test_motion_profile   speed ramp before the stop point, margin load
+    test_motion_profile   speed ramp before the stop point, margin load;
+                          #HLD's run onto the lower switch, its overrun
+                          check, relative-move targets
     test_node_config      #HLZ commands, "mesh ..." console, validation
     test_maint_core       maintenance-mode state machine, OTA validity gate
     test_power_cycle      three short power cycles enter maintenance mode
@@ -31,7 +33,10 @@ tools/test_check_private.py). tools/test_holomesh_hlqd.py reads
 src/HoloMesh.cpp, which needs the Arduino core and so has no native test,
 and checks that the #HLQD answer goes to the asking WCB as an ensured
 unicast (WcbNode::send(sender, text)), never as a broadcast and whatever
-#HLZP says:
+#HLZP says. tools/test_motion_down.py does the same for
+lib/MotionController/MotionController.cpp: a #HLD ends on the lower switch
+(no stop at the lower soft limit), with the overrun check, and relative
+moves use the clamped target:
 
     python3 -B -m unittest discover -s tools -p 'test_*.py'
 
@@ -56,7 +61,11 @@ safety, and at full speed the lift can coast onto them.
                                                         lower one, then homed=1
     B5    up 500 / down 500 (relative moves)            moves about 500 counts each way
     B6    goto <mid-travel>, stop during the move        stops at once, state STOPPED
-    B7    up, then down (full travel, slow speed)       stops short of each switch (margin)
+    B7    up, then down (full travel, slow speed)       up stops short of the upper switch
+                                                        (margin); down slows before the lower
+                                                        soft limit and runs on onto the lower
+                                                        switch (1.0.3; before, it stopped
+                                                        short of it too)
     B8    pull a limit-switch wire while moving         motor stops (open switch = triggered)
     B9    relay on / relay off                          relay clicks, fan power on / off
     B10   stop while the relay is on                    lift stops and fan power goes off
@@ -129,61 +138,87 @@ is meant to do, not as a result. Start with `pio run`, then B1-B10 again.
                                                         "[mesh] radio is down; restarting it"
                                                         means the 5 s retry had to step in
 
-## 6. Firmware 1.0.3: #HLQD, not yet tried on hardware
+## 6. Firmware 1.0.3: #HLQD and #HLD onto the switch, not yet tried on hardware
 
-1.0.3 adds `#HLQD<var>[,<c>]` (docs/SERIAL_COMMANDS.md, "#HLQD"). It has
-passed the native and Python tests only: it has not been compiled for the
-ESP32, run on the lift or tried with a WCB. Until each step below has been
-done, treat its EXPECT column as what the code is meant to do, not as a
-result. Start with `pio run`, then B1-B7 again.
+1.0.3 adds `#HLQD<var>[,<c>]` (docs/SERIAL_COMMANDS.md, "#HLQD"), and a
+homed #HLD now runs on past the lower soft limit onto the lower switch, so
+that #HLQD can answer 1 after a retract (before, it stopped at the soft
+limit, where the switch is open). It has passed the native and Python tests
+only: it has not been compiled for the ESP32, run on the lift or tried with
+a WCB. Until each step below has been done, treat its EXPECT column as what
+the code is meant to do, not as a result. Start with `pio run`, then B1-B7
+again.
 
 Over USB (`hl` prints the answer instead of sending it):
 
     STEP  WHAT                                          EXPECT
     ----  --------------------------------------------  ---------------------------------------
-    D1    not homed: down (runs onto the lower           ;V,liftdown,1
+    D1    not homed: down (runs onto the lower          ;V,liftdown,1
           switch), then hl #HLQDliftdown
-    D2    down again from mid-travel, and while it is    ;V,liftdown,0
+    D2    down again from mid-travel, and while it is   ;V,liftdown,0
           still lowering: hl #HLQDliftdown
-    D3    lift up (up, or goto mid-travel), stopped:     ;V,liftdown,0
+    D3    lift up (up, or goto mid-travel), stopped:    ;V,liftdown,0
           hl #HLQDliftdown
-    D4    on the lower switch: hl #HLQDliftdown,:        :V,liftdown,1
-    D5    on the lower switch: hl #hlqdLiftDown          ;V,LiftDown,1 (the name keeps its case)
+    D4    on the lower switch: hl #HLQDliftdown,:       :V,liftdown,1
+    D5    on the lower switch: hl #hlqdLiftDown         ;V,LiftDown,1 (the name keeps its case)
     D6    hl #HLQD, hl #HLQDlift-down,                  #HL:ERROR badcmd (...) each, no answer
           hl #HLQDliftdown,a, hl #HLQD1234567890123456
-    D7    homed (home), then down; then limits and      the lift stops at the lower soft
-          hl #HLQDliftdown                              limit. lower_limit=1 there: answer 1.
-                                                        lower_limit=0: answer 0 after every
-                                                        homed down (fails safe; #HLQD cannot
-                                                        report this lift down after a homed
-                                                        #HLD). Note which one this lift is
-    D8    stop the lift a little above the lower        ;V,liftdown,0
+    D7    home; when it is done: limits, pos and        homing ends at the lower soft limit
+          hl #HLQDliftdown                              (pos about 40, the margin): lower=0,
+                                                        ;V,liftdown,0
+    D8    then down; when it stops: status, limits,     it runs on at the homing-down speed
+          hl #HLQDliftdown                              onto the lower switch and stops there:
+                                                        IDLE, lower=1, pos near 0 (note it),
+                                                        ;V,liftdown,1 (before 1.0.3 a homed
+                                                        down stopped at the soft limit: 0)
+    D9    homed, speed 128: up to the top, then down;   slows down before the lower soft
+          when it stops: status, limits,                limit, then the same as D8; no
+          hl #HLQDliftdown                              ERROR (note pos)
+    D10   on the lower switch after D8: down 500        ERROR Target <pos> below lower limit
+                                                        40; the lift does not move (before
+                                                        1.0.3 it went up to the soft limit)
+    D11   stop the lift a little above the lower        ;V,liftdown,0
           switch (stop while lowering), then
           hl #HLQDliftdown
+    D12   lift raised and still: unplug the lower       lower=1 and ;V,liftdown,1 (a broken
+          switch, then limits and hl #HLQDliftdown;     lower wire reads pressed: the known
+          unplug the upper one too, the same again;     limit, docs/SERIAL_COMMANDS.md);
+          plug both back in                             both unplugged: ;V,liftdown,0
+    D13   optional, lift out of the droid, hand on      stops in ERROR "Lower switch did not
+          the power: homed, mid-travel, jumper the      trigger - check lower switch" just
+          lower switch's signal (GPIO 27) to GND so     below pos -40. If the lift reaches its end
+          it never reads triggered, then down;          stop first ("Motor stalled") or the
+          remove the jumper, clear                      switch is pressed hard, 40 counts
+                                                        (LOWER_SWITCH_OVERRUN_COUNTS) is too
+                                                        many for this lift: note it
 
 Through a WCB (its own serial console or a droid controller; ?VAR,GET and
-;V are the WCB's, from its ?HELP,VAR text):
+;V are the WCB's, from its ?HELP,VAR text). Setting the variable to the
+opposite value first shows that the answer arrived:
 
     STEP  SEND                                          EXPECT
     ----  --------------------------------------------  ---------------------------------------
-    D9    lift down and still on its switch:            liftdown = 1 on this WCB; no line on
+    D14   lift down and still on its switch:            liftdown = 1 on this WCB; no line on
           ;V,liftdown,0, then                           any WCB's broadcast-out ports
           ;wHoloLifter,#HLQDliftdown, then
           ?VAR,GET,liftdown
-    D10   ;wHoloLifter,#HLD and at once                 liftdown = 0
-          ;wHoloLifter,#HLQDliftdown, then
+    D15   lift up or mid-travel, still: ;V,liftdown,1,  liftdown = 0 while it is lowering
+          then ;wHoloLifter,#HLD and at once            (it was 1: the answer arrived), then
+          ;wHoloLifter,#HLQDliftdown, then              liftdown = 1
+          ?VAR,GET,liftdown; once the lift has
+          stopped on its switch, ask and get again
+    D16   lift up and still: ;V,liftdown,1, then        liftdown = 0
+          ;wHoloLifter,#HLQDliftdown,
           ?VAR,GET,liftdown
-    D11   lift up: ;wHoloLifter,#HLQDliftdown,          liftdown = 0
-          ?VAR,GET,liftdown
-    D12   lift down: ?VAR,GET,liftdown on another WCB   not set there (only the asking WCB
+    D17   lift down: ?VAR,GET,liftdown on another WCB   not set there (only the asking WCB
                                                         gets the answer)
-    D13   ;wHoloLifter,#HLZP0, then D9 again            liftdown = 1 (#HLQD still answers);
+    D18   ;wHoloLifter,#HLZP0, then D14 again           liftdown = 1 (#HLQD still answers);
                                                         #HLQ gets no reply; #HLZP1 after
-    D14   custom command character: ?CMDCHAR,:          liftdown = 1 (the WCB ran
+    D19   custom command character: ?CMDCHAR,:          liftdown = 1 (the WCB ran
           on the WCB, then, lift down:                  :V,liftdown,1); then ?CMDCHAR,; to
           :V,liftdown,0, :wHoloLifter,#HLQDliftdown,:   set it back
           and ?VAR,GET,liftdown
-    D15   a stored command that closes a panel with     the panel closes only when the lift
+    D20   a stored command that closes a panel with     the panel closes only when the lift
           IF,liftdown=1, run after a separate one       is down on its switch; with the lift
-          that set liftdown to 0 and asked              up or the lift switched off it stays
+          that set liftdown to 0, sent #HLD and asked   up or the lift switched off it stays
                                                         open

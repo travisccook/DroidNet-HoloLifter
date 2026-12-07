@@ -105,11 +105,12 @@ bool MotionController::moveUp(int32_t distance) {
             snprintf(errorMessage, sizeof(errorMessage), "Not homed - relative move refused, home first");
             return false;
         }
-        int32_t target = ENCODER_READ(encoder) + distance;
-        // Clamp to upper soft limit
-        if (SOFT_LIMIT_ENABLED && target > softLimitUpper) {
-            target = softLimitUpper;
-        }
+        // Clamped to the upper soft limit, never below the lift (a goto
+        // then refuses a lift already past that limit; it does not move down)
+        int32_t pos = ENCODER_READ(encoder);
+        int32_t target = SOFT_LIMIT_ENABLED
+            ? motionprofile::relativeTarget(pos, distance, softLimitLower, softLimitUpper)
+            : pos + distance;
         return gotoPosition(target);
     }
 
@@ -149,16 +150,20 @@ bool MotionController::moveDown(int32_t distance) {
             snprintf(errorMessage, sizeof(errorMessage), "Not homed - relative move refused, home first");
             return false;
         }
-        int32_t target = ENCODER_READ(encoder) - distance;
-        // Clamp to lower soft limit
-        if (SOFT_LIMIT_ENABLED && target < softLimitLower) {
-            target = softLimitLower;
-        }
+        // Clamped to the lower soft limit, never above the lift: a homed
+        // #HLD rests on the lower switch, below that limit, and "down 500"
+        // there must not move the lift up to it (the goto refuses instead)
+        int32_t pos = ENCODER_READ(encoder);
+        int32_t target = SOFT_LIMIT_ENABLED
+            ? motionprofile::relativeTarget(pos, -distance, softLimitLower, softLimitUpper)
+            : pos - distance;
         return gotoPosition(target);
     }
 
     // Not homed: no auto-home; handleManualDown runs at the homing-down
-    // speed until the lower switch stops it (and zeroes the position there)
+    // speed until the lower switch stops it (and zeroes the position there).
+    // Homed: it slows to that speed before the lower soft limit and runs on
+    // at it until the lower switch stops it (handleManualDown)
     if (!homed) {
         DEBUG_PRINTLN(F("DOWN before homing - slow speed to lower switch"));
     }
@@ -825,7 +830,10 @@ void MotionController::handleManualUp() {
 }
 
 void MotionController::handleManualDown() {
-    // Manual downward movement
+    // Manual downward movement: it always ends on the lower limit switch, so
+    // a lift sent down rests on it and #HLQD can report it down. (Before
+    // 1.0.3 a homed down stopped at the lower soft limit, a margin above the
+    // point where homing found the switch: the switch was open there.)
 
     // Check lower limit
     if (lowerLimit.isTriggered()) {
@@ -850,11 +858,12 @@ void MotionController::handleManualDown() {
         return;
     }
 
-    // Check software limits (direction = -1 for DOWN)
-    if (lowerLimitCalibrated && checkSoftLimits(-1)) {
-        motor.stop();  // Stop motor (298:1 gearing provides natural holding resistance)
-        currentSpeed = 0;
-        setState(IDLE);
+    // Homed: past the lower soft limit the lift runs on toward the switch.
+    // Still not triggered well below where homing found it: the switch (or
+    // its wire: a signal shorted to GND never reads triggered) is faulty
+    if (homed && motionprofile::lowerSwitchMissed(ENCODER_READ(encoder), HOME_OFFSET_COUNTS,
+                                                  LOWER_SWITCH_OVERRUN_COUNTS)) {
+        enterErrorState("Lower switch did not trigger - check lower switch");
         return;
     }
 
@@ -868,12 +877,12 @@ void MotionController::handleManualDown() {
         return;
     }
 
-    // Move down at target speed, slowing down before the lower soft limit;
-    // homing speed until homed (no soft limits yet)
+    // Move down at target speed, slowing to the homing-down speed before the
+    // lower soft limit, then on at that speed onto the lower switch; homing
+    // speed all the way until homed (no soft limits yet)
     int32_t remaining = ENCODER_READ(encoder) - softLimitLower;
-    setMotorSpeed(-motionprofile::manualSpeed(SOFT_LIMIT_ENABLED && homed, remaining, targetSpeed,
-                                              MOTOR_APPROACH_SPEED_DOWN, DECEL_RAMP_COUNTS,
-                                              MOTOR_HOMING_DOWN_SPEED));
+    setMotorSpeed(-motionprofile::manualDownSpeed(SOFT_LIMIT_ENABLED && homed, remaining, targetSpeed,
+                                                  MOTOR_HOMING_DOWN_SPEED, DECEL_RAMP_COUNTS));
 }
 
 void MotionController::handleStopped() {

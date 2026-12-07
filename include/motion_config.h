@@ -6,7 +6,7 @@
 // Speeds (0-255)
 #define MOTOR_MAX_SPEED      255         // Maximum motor speed
 #define MOTOR_HOMING_SPEED   80          // Homing speed upward (Pololu 5172: slower for control)
-#define MOTOR_HOMING_DOWN_SPEED 60       // Homing speed downward (gravity-assisted)
+#define MOTOR_HOMING_DOWN_SPEED 60       // Homing speed downward (gravity-assisted); every #HLD ends on the lower switch at it
 
 // Deceleration profile (lib/MotionProfile) for gotos and for manual moves
 // toward a soft limit. The motor cannot brake (SCMD has no brake mode), so
@@ -17,7 +17,8 @@
 #define POSITION_DEADBAND    10          // Counts within target = "at position"
 
 // Soft limits
-#define SOFT_LIMIT_MARGIN    40          // Stop this many counts short of each limit switch (applied once since config v2)
+#define SOFT_LIMIT_MARGIN    40          // Stop this many counts short of each limit switch (applied once since config v2);
+                                         // not #HLD, which runs on from the lower soft limit onto the lower switch (1.0.3)
 #define SOFT_LIMIT_MARGIN_MIN 40         // Smallest margin accepted (#HLM, flash); largest is travel/2
 #define SOFT_LIMIT_MARGIN_MAX_UNHOMED 500  // Largest margin accepted before homing (travel unknown)
 
@@ -32,5 +33,10 @@
 
 // Homing
 #define HOMING_BACKOFF_MAX_COUNTS 150    // Max travel down to get off the upper switch before homing calls it a fault
+
+// Homed #HLD: ERROR if the lower switch has not triggered this many counts
+// below where homing found it (a switch whose signal is shorted to GND never
+// reads triggered). Not yet tried on the lift.
+#define LOWER_SWITCH_OVERRUN_COUNTS 40
 
 #endif

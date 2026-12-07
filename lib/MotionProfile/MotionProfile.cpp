@@ -26,6 +26,30 @@ uint8_t manualSpeed(bool homed, int32_t remaining, uint8_t cruise, uint8_t floor
   return approachSpeed(remaining, cruise, floor, rampCounts);
 }
 
+uint8_t manualDownSpeed(bool homed, int32_t remaining, uint8_t cruise, uint8_t seekSpeed,
+                        int32_t rampCounts) {
+  // At or below the soft limit approachSpeed would say 0 (stop there, short
+  // of the switch); the lift runs on instead, as it does before homing
+  if (!homed || remaining <= 0) return (cruise < seekSpeed) ? cruise : seekSpeed;
+  return approachSpeed(remaining, cruise, seekSpeed, rampCounts);   // >= min(cruise, seekSpeed)
+}
+
+bool lowerSwitchMissed(int32_t position, int32_t switchPos, int32_t maxOverrun) {
+  return position < switchPos - maxOverrun;
+}
+
+int32_t relativeTarget(int32_t position, int32_t delta, int32_t lower, int32_t upper) {
+  int32_t target = position + delta;
+  if (delta > 0) {
+    if (target > upper) target = upper;
+    if (target < position) target = position;   // already above the upper soft limit
+  } else {
+    if (target < lower) target = lower;
+    if (target > position) target = position;   // already below the lower soft limit
+  }
+  return target;
+}
+
 int32_t marginFromStored(uint8_t version, int32_t margin) {
   return (version == 1) ? margin * 2 : margin;
 }
