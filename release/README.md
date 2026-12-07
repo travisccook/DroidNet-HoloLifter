@@ -1,6 +1,6 @@
 # HoloLifter firmware release
 
-Version 1.1.0, built from commit f019d27 with pio run (pioarduino 55.03.312-1, Arduino-ESP32 3.3.12).
+Version 1.1.0, built from commit 779e923 with pio run (pioarduino 55.03.312-1, Arduino-ESP32 3.3.12).
 Not yet run on hardware (manifest.json: tested_on_hardware false).
 
     manifest.json    version, commit, and each file's name, size and SHA-256
@@ -8,8 +8,8 @@ Not yet run on hardware (manifest.json: tested_on_hardware false).
     hololifter.factory.bin whole flash image for offset 0x0 over USB (bootloader, partitions, app)
 
     FILE                     BYTES    SHA-256
-    hololifter.bin           1101968  a0fd16679a59b58377b8d56cc7471cb56d5d8fa131664a19d55a75f270844f19
-    hololifter.factory.bin   1167504  e45992296ea91a7ff84cfe999f6313c60e751561ce43252a8f5997515af5110b
+    hololifter.bin           1102768  c3ffb32cce04bf43fda41308367d0da50485157ba8755a15e29de59499e09e45
+    hololifter.factory.bin   1168304  03e05d86d617dad2ea7a950a46ec759e86f84032ab68bada132d1832524e9eec
 
 manifest.json is the file for a program to read: it names the OTA image
 (files.ota.file) and gives its size and SHA-256 to check before sending.
