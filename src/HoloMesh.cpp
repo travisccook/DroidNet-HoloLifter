@@ -4,7 +4,9 @@
 #include <atomic>
 #include <esp_ota_ops.h>
 #include "ConfigStore.h"
+#include "GuardPrefs.h"
 #include "LiftCommands.h"
+#include "LiftGuard.h"
 #include "MaintFsm.h"
 #include "MaintServer.h"
 #include "MeshRadio.h"
@@ -43,7 +45,12 @@ static bool               s_radioUp = false;
 static maint::MaintFsm    s_maint;
 static maint::ValidityGate s_gate;
 static std::atomic<bool>  s_stop{false};
+// The senders of the early #HLS lines behind s_stop, one bit each (bit 31 for
+// any id above 30). Written on the radio task before s_stop.
+static std::atomic<uint32_t> s_stopFrom{0};
 static char               s_slot[17] = "?";
+static GuardPrefs         s_guardStore;
+static lift::LiftGuard    s_guard(s_guardStore);
 
 // ---- helpers ----------------------------------------------------------------
 
@@ -74,6 +81,9 @@ static lift::Status snapshot() {
   s.error = motion.getErrorMessage();
   s.fw = HOLOLIFTER_VERSION;
   s.slot = s_slot;
+  s.guard = s_guard.guardNode();
+  s.hw = s_guard.hw();
+  s.perm = s_guard.permN(millis());
   return s;
 }
 
@@ -137,6 +147,7 @@ static void maintLoop() {
   switch (s_maint.poll(millis(), maintserver::hasIp())) {
     case maint::Action::LEAVE_MESH_AND_JOIN: {
       motor.maintDisable();                         // no motion while off the mesh
+      holoGuardEnd();                               // leaving the mesh ends the permission
       Console.printf("[maint] leaving mesh, joining profile %u (%s)\n", s_maint.profile(),
                      s_cfg.profile[s_maint.profile() - 1].ssid);
       s_node.suspend();
@@ -156,6 +167,7 @@ static void maintLoop() {
       Console.println(F("[maint] returning to mesh"));
       maintserver::stop();
       if (radioStart()) s_node.rejoin();
+      holoGuardEnd();                         // and so does coming back
       if (motion.isMoving()) motion.stop();   // a move commanded while away must not resume on its own
       motor.maintRestore();                   // stays off if #HLOF / "disable" turned it off
       break;
@@ -217,39 +229,77 @@ static void runZ(const nodecfg::ZCmd& z, uint8_t sender) {
 // True if `line` (normalized) is a command for this node.
 static bool isOurs(const char* line) {
   lift::LiftCmd lc;
+  lift::GuardLine gl;
   lift::DownQuery dq;
   nodecfg::ZCmd zc;
-  return lift::parseLift(line, lc) || lift::parseDownQuery(line, dq) || nodecfg::parseZ(line, zc);
+  return lift::parseLift(line, lc) || lift::parseGuardLine(line, gl) || lift::parseDownQuery(line, dq) ||
+         nodecfg::parseZ(line, zc);
 }
 
+// Every line of ours asks the guard (lib/LiftGuard) before anything runs. A
+// line that is not ours changes nothing (false).
 static bool dispatch(uint8_t sender, char* raw) {
   char* line = lift::normalizeLine(raw);
+  if (!isOurs(line)) return false;
+  lift::Status st = snapshot();
+  uint8_t guardWas = s_guard.guardNode();
+  lift::GuardResult r = s_guard.onLine(sender, line, st, millis());
+  if (r.action == lift::GuardAction::REFUSE) {
+    Console.printf("[guard] refused %s from node %u\n", line, sender);
+    char out[64];
+    if (lift::LiftGuard::formatRefused(line, sender, out, sizeof(out))) reply(sender, out);
+    return true;   // a refusal leaves the console mirror where it was
+  }
+  // The console mirror (RTERM) follows the node that last sent us a line the
+  // guard did not refuse, not every sender (another node's broadcast reply is not one).
+  if (sender != LOCAL_SENDER) s_console.setTarget(&s_node, sender);
+  if (r.action == lift::GuardAction::ANSWER) {
+    // Sent as #HLQD's answer is (answerDownQuery): an ensured unicast to the
+    // WCB that asked, never silenced by #HLZP0; printed for the console too.
+    char out[32];
+    if (lift::formatGuardAnswer(r.reply, r.answer, out, sizeof(out)) < 0) return true;
+    Console.println(out);
+    if (sender != LOCAL_SENDER && !s_node.send(sender, out)) Console.printf("[guard] answer to node %u not sent\n", sender);
+    return true;
+  }
+  if (r.action == lift::GuardAction::DONE) {   // #HLAG
+    if (s_guard.guardNode() != guardWas) Console.printf("[guard] guard=%u\n", s_guard.guardNode());
+    return true;
+  }
+  if (r.action == lift::GuardAction::RUN_END_ONLY) return true;   // a mesh #HLD while lowering: ended, not run again
+  if (sender == LOCAL_SENDER && s_guard.wouldGate(line, st)) Console.println(F("[guard] console move, not checked"));
   lift::LiftCmd lc;
+  lift::GuardLine gl;
   lift::DownQuery dq;
   nodecfg::ZCmd zc;
   if (lift::parseLift(line, lc)) runLift(lc, sender);
+  else if (lift::parseGuardLine(line, gl) && gl.kind == lift::GuardLine::Kind::FAN_ON) setHolofanPower(true);
   else if (lift::parseDownQuery(line, dq)) answerDownQuery(dq, sender);
   else if (nodecfg::parseZ(line, zc)) runZ(zc, sender);
-  else return false;
   return true;
 }
 
-// One mesh line: the console mirror (RTERM) follows the node that last sent
-// us a command, not every sender (another node's broadcast reply is not one).
+// One mesh line. Lines for other boards are dropped without a word.
 static void dispatchMesh(uint8_t sender, char* raw) {
   char* line = lift::normalizeLine(raw);
   if (!isOurs(line)) return;
-  s_console.setTarget(&s_node, sender);
   dispatch(sender, line);
 }
 
-static void onPeek(void*, uint8_t, const char* cmd) {
-  if (lift::isStopLine(cmd)) s_stop.store(true, std::memory_order_release);
+// The radio task's early #HLS. The sender's bit lands before the flag: in the
+// other order the loop could take the flag and a mask without that sender.
+static void onPeek(void*, uint8_t sender, const char* cmd) {
+  if (!lift::isStopLine(cmd)) return;
+  s_stopFrom.fetch_or(1u << (sender < 31 ? sender : 31), std::memory_order_relaxed);
+  s_stop.store(true, std::memory_order_release);
 }
 
 // ---- public -------------------------------------------------------------------
 
 void holoMeshSetup() {
+  // The guard first: a lift with the mesh off still keeps its guard and hw.
+  if (!s_guardStore.begin()) Console.println(F("[guard] NVS not open: the guard reads off, saves fail"));
+  s_guard.begin();
   const esp_partition_t* run = esp_ota_get_running_partition();
   if (run) strncpy(s_slot, run->label, sizeof(s_slot) - 1);
   esp_ota_img_states_t st = ESP_OTA_IMG_UNDEFINED;
@@ -292,10 +342,27 @@ void holoMeshSetup() {
 }
 
 static bool s_purgeMoves = false;   // a mesh #HLS fired: discard moves queued before it
+static uint32_t s_purgeFrom = 0;    // their senders, ended again after the purge (loop task only)
+
+void holoGuardEnd(uint8_t sender) { s_guard.endFrom(sender, millis()); }
+
+// The early #HLS lines' ends: one per sender in `mask` (a node other than the
+// guard node sets the foreign stop), then one from the lift (an empty mask still ends).
+static void endStops(uint32_t mask) {
+  for (uint8_t n = 0; n < 32; n++) {
+    if (mask & (1u << n)) holoGuardEnd(n);
+  }
+  holoGuardEnd();
+}
 
 bool holoMeshTakeStop() {
   bool stop = s_stop.exchange(false, std::memory_order_acq_rel);
-  if (stop) s_purgeMoves = true;
+  if (stop) {
+    uint32_t mask = s_stopFrom.exchange(0);   // after the flag: every bit behind it has landed
+    s_purgeMoves = true;
+    s_purgeFrom |= mask;
+    endStops(mask);
+  }
   return stop;
 }
 
@@ -320,6 +387,7 @@ void holoMeshLoop() {
     case maint::Verdict::NONE:
       break;
   }
+  s_guard.tick(millis(), snapshot());   // expiry and ERROR end before any queued line is taken
   uint8_t sender;
   char line[wcb::COMMAND_FIELD + 1];
   if (s_purgeMoves) {
@@ -330,10 +398,16 @@ void holoMeshLoop() {
       lift::LiftCmd lc;
       if (lift::parseLift(norm, lc) && lift::isMotionStart(lc.cmd)) {
         Console.printf("[mesh] dropped %s queued before #HLS\n", norm);
+        if (lc.cmd == lift::Cmd::DOWN) holoGuardEnd(sender);   // not run, still a down from its sender
         continue;
       }
       dispatchMesh(sender, line);
     }
+    // Each STOP's end once more, with its sender: a guard-node #HLQD queued
+    // before the STOP and drained above clears the foreign stop, and the
+    // queued #HLS copy that would set it again may have been lost to a full queue.
+    endStops(s_purgeFrom);
+    s_purgeFrom = 0;
   }
   for (int i = 0; i < 4 && s_maint.state() == maint::State::MESH && s_node.popCommand(sender, line, sizeof(line)); i++) {
     dispatchMesh(sender, line);
@@ -344,7 +418,10 @@ void holoMeshLoop() {
   if (s_nodeBegun && !s_radioUp && s_maint.state() == maint::State::MESH &&
       (uint32_t)(millis() - s_radioRetryMs) >= RADIO_RETRY_MS) {
     Console.println(F("[mesh] radio is down; restarting it"));
-    if (radioStart()) s_node.rejoin();
+    if (radioStart()) {
+      s_node.rejoin();
+      holoGuardEnd();   // back on the mesh: nothing granted before counts
+    }
   }
 }
 
