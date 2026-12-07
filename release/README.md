@@ -1,11 +1,15 @@
 # HoloLifter firmware release
 
-Version 1.0.2, built from commit b9751c5 with pio run (pioarduino 55.03.312-1, Arduino-ESP32 3.3.12).
+Version 1.1.0, built from commit f019d27 with pio run (pioarduino 55.03.312-1, Arduino-ESP32 3.3.12).
 Not yet run on hardware (manifest.json: tested_on_hardware false).
 
     manifest.json    version, commit, and each file's name, size and SHA-256
     hololifter.bin   the application image: the one to send over Wi-Fi
     hololifter.factory.bin whole flash image for offset 0x0 over USB (bootloader, partitions, app)
+
+    FILE                     BYTES    SHA-256
+    hololifter.bin           1101968  a0fd16679a59b58377b8d56cc7471cb56d5d8fa131664a19d55a75f270844f19
+    hololifter.factory.bin   1167504  e45992296ea91a7ff84cfe999f6313c60e751561ce43252a8f5997515af5110b
 
 manifest.json is the file for a program to read: it names the OTA image
 (files.ota.file) and gives its size and SHA-256 to check before sending.
@@ -27,4 +31,10 @@ Build on a clean checkout, copy the images here under the same names,
 and update manifest.json (version, commit, sizes, SHA-256) in the same
 commit. The binaries hold the build machine's paths as text, so build in a
 directory whose path says nothing private, and run
-`python3 tools/check_private.py` before committing.
+`python3 tools/check_private.py` before committing. 1.1.0 was built in a
+fresh worktree with the paths mapped, so the image names the framework's
+files as /opt/pio/... and the project's own files by relative paths:
+
+    PLATFORMIO_BUILD_FLAGS="-fmacro-prefix-map=$HOME/.platformio=/opt/pio -fmacro-prefix-map=$PWD=." pio run
+
+Then `strings release/*.bin | grep /Users/` should print nothing.
