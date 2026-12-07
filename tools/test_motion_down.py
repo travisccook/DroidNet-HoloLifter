@@ -67,9 +67,12 @@ class ManualDownEndsOnTheSwitch(unittest.TestCase):
 
     def test_overrun_guard_stops_in_error_before_driving(self):
         m = re.search(r"if\s*\(\s*homed\s*&&\s*motionprofile::lowerSwitchMissed\(\s*ENCODER_READ\(encoder\)\s*,"
-                      r"\s*HOME_OFFSET_COUNTS\s*,\s*LOWER_SWITCH_OVERRUN_COUNTS\s*\)\s*\)\s*\{\s*enterErrorState\(",
+                      r"\s*HOME_OFFSET_COUNTS\s*,\s*LOWER_SWITCH_OVERRUN_COUNTS\s*\)"
+                      r"\s*&&\s*!\s*lowerLimit\.getRawState\(\)\s*\)\s*\{\s*enterErrorState\(",
                       self.down)
-        self.assertIsNotNone(m, "homed #HLD must enter ERROR when lowerSwitchMissed()")
+        # The raw pin too: a switch that is pressed but still debouncing (20 ms plus a loop pass) must not
+        # count as missed; a signal shorted to GND never reads pressed, so it is still caught
+        self.assertIsNotNone(m, "homed #HLD must enter ERROR when lowerSwitchMissed() and the raw pin is not pressed")
         self.assertLess(m.start(), self.down.find("setMotorSpeed("))
         self.assertGreater(m.start(), self.down.find("lowerLimit.isTriggered()"))
 
