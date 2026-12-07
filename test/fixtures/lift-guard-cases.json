@@ -1,0 +1,507 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "DC F1",
+      "source": "design check F1",
+      "firmware": "1.1.0",
+      "guard": 2,
+      "hw": 0,
+      "steps": [
+        {"at": 0, "from": 2, "line": "#HLQDhq0001,@", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "run", "answer": "@V,hq0001,1", "refused": null}},
+        {"at": 100, "from": 2, "line": "#HLA1,10,hq0002,@", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "answer", "answer": "@V,hq0002,1", "refused": null}},
+        {"at": 200, "from": 2, "line": "#HLF1,1", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "run", "answer": null, "refused": null}},
+        {"at": 300, "from": 2, "line": "#HLU", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": true}, "expect": {"do": "run", "answer": null, "refused": null}},
+        {"at": 2000, "from": 1, "line": "#HLF0", "lift": {"state": "MOVING_UP", "pos": 800, "homed": true, "upper": false, "lower": false, "fan": true}, "expect": {"do": "run", "answer": null, "refused": null}},
+        {"at": 2100, "from": 1, "line": "#HLD", "lift": {"state": "MOVING_UP", "pos": 800, "homed": true, "upper": false, "lower": false, "fan": true}, "expect": {"do": "run", "answer": null, "refused": null}},
+        {"at": 2200, "from": 2, "line": "#HLF0", "lift": {"state": "MOVING_DOWN", "pos": 800, "homed": true, "upper": false, "lower": false, "fan": false}, "expect": {"do": "run", "answer": null, "refused": null}},
+        {"at": 2300, "from": 2, "line": "#HLX", "lift": {"state": "MOVING_DOWN", "pos": 800, "homed": true, "upper": false, "lower": false, "fan": false}, "expect": {"do": "run", "answer": null, "refused": null}},
+        {"at": 2400, "from": 2, "line": "#HLD", "lift": {"state": "MOVING_DOWN", "pos": 800, "homed": true, "upper": false, "lower": false, "fan": false}, "expect": {"do": "run_end_only", "answer": null, "refused": null}},
+        {"at": 4500, "from": 2, "line": "#HLA1,0,hq0003,@", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "answer", "answer": "@V,hq0003,1", "refused": null}},
+        {"at": 4600, "from": 2, "line": "#HLU", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "refuse", "answer": null, "refused": "#HL:REFUSED #HLU node=2"}},
+        {"at": 4700, "from": 2, "line": "#HLF1,1", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "refuse", "answer": null, "refused": "#HL:REFUSED #HLF1,1 node=2"}},
+        {"check": {"hw": 1, "riseFloor": 1, "fanFloor": 1, "permN": 0, "foreignStop": true}}
+      ]
+    },
+    {
+      "name": "RC B1",
+      "source": "design recheck B1",
+      "firmware": "1.1.0",
+      "guard": 2,
+      "hw": 4,
+      "steps": [
+        {"at": 0, "from": 2, "line": "#HLQDhq0010,@", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "run", "answer": "@V,hq0010,1", "refused": null}},
+        {"at": 100, "from": 2, "line": "#HLA5,10,hq0011,@", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "answer", "answer": "@V,hq0011,1", "refused": null}},
+        {"at": 200, "from": 2, "line": "#HLF1,5", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "run", "answer": null, "refused": null}},
+        {"at": 5000, "from": 2, "line": "#HLQDhq0012,@", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": true}, "expect": {"do": "run", "answer": "@V,hq0012,1", "refused": null}},
+        {"at": 5100, "from": 2, "line": "#HLA5,0,hq0013,@", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": true}, "expect": {"do": "answer", "answer": "@V,hq0013,1", "refused": null}},
+        {"at": 5200, "from": 2, "line": "#HLU", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": true}, "expect": {"do": "refuse", "answer": null, "refused": "#HL:REFUSED #HLU node=2"}},
+        {"check": {"hw": 5, "riseFloor": 5, "fanFloor": 4, "permN": 0, "foreignStop": false}}
+      ]
+    },
+    {
+      "name": "R1-radio B1",
+      "source": "radio review round 1, B1",
+      "firmware": "1.1.0",
+      "guard": 2,
+      "hw": 7,
+      "steps": [
+        {"at": 0, "from": 2, "line": "#HLQDhq0020,@", "lift": {"state": "IDLE", "pos": 1000, "homed": true, "upper": false, "lower": false, "fan": false}, "expect": {"do": "run", "answer": "@V,hq0020,0", "refused": null}},
+        {"at": 100, "from": 2, "line": "#HLA8,10,hq0021,@", "lift": {"state": "IDLE", "pos": 1000, "homed": true, "upper": false, "lower": false, "fan": false}, "expect": {"do": "answer", "answer": "@V,hq0021,1", "refused": null}},
+        {"at": 200, "from": 1, "line": "#HLD", "lift": {"state": "IDLE", "pos": 1000, "homed": true, "upper": false, "lower": false, "fan": false}, "expect": {"do": "run", "answer": null, "refused": null}},
+        {"at": 300, "from": 2, "line": "#HLF0", "lift": {"state": "MOVING_DOWN", "pos": 800, "homed": true, "upper": false, "lower": false, "fan": false}, "expect": {"do": "run", "answer": null, "refused": null}},
+        {"at": 400, "from": 2, "line": "#HLX", "lift": {"state": "MOVING_DOWN", "pos": 800, "homed": true, "upper": false, "lower": false, "fan": false}, "expect": {"do": "run", "answer": null, "refused": null}},
+        {"at": 500, "from": 2, "line": "#HLD", "lift": {"state": "MOVING_DOWN", "pos": 800, "homed": true, "upper": false, "lower": false, "fan": false}, "expect": {"do": "run_end_only", "answer": null, "refused": null}},
+        {"at": 600, "from": 2, "line": "#HLG500", "lift": {"state": "MOVING_DOWN", "pos": 800, "homed": true, "upper": false, "lower": false, "fan": false}, "expect": {"do": "run", "answer": null, "refused": null}},
+        {"at": 3000, "from": 2, "line": "#HLA8,0,hq0022,@", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "answer", "answer": "@V,hq0022,1", "refused": null}},
+        {"at": 3100, "from": 2, "line": "#HLG800", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "refuse", "answer": null, "refused": "#HL:REFUSED #HLG800 node=2"}},
+        {"check": {"hw": 8, "riseFloor": 8, "fanFloor": 8, "permN": 0, "foreignStop": true}}
+      ]
+    },
+    {
+      "name": "R1-radio B2",
+      "source": "radio review round 1, B2",
+      "firmware": "1.1.0",
+      "guard": 2,
+      "hw": 10,
+      "steps": [
+        {"at": 0, "from": 2, "line": "#HLQDhq0030,@", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "run", "answer": "@V,hq0030,1", "refused": null}},
+        {"at": 100, "from": 2, "line": "#HLA11,10,hq0031,@", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "answer", "answer": "@V,hq0031,1", "refused": null}},
+        {"at": 200, "from": 1, "line": "#HLS", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "run", "answer": null, "refused": null}},
+        {"at": 300, "from": 2, "line": "#HLS", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "run", "answer": null, "refused": null}},
+        {"at": 400, "from": 2, "line": "#HLF1,11", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "refuse", "answer": null, "refused": "#HL:REFUSED #HLF1,11 node=2"}},
+        {"at": 500, "from": 2, "line": "#HLU", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "refuse", "answer": null, "refused": "#HL:REFUSED #HLU node=2"}},
+        {"check": {"hw": 11, "riseFloor": 11, "fanFloor": 11, "permN": 0, "foreignStop": true}}
+      ]
+    },
+    {
+      "name": "R1-build B1",
+      "source": "build review round 1, B1",
+      "firmware": "1.1.0",
+      "guard": 2,
+      "hw": 20,
+      "steps": [
+        {"at": 0, "from": 2, "line": "#HLQDhq0040,@", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "run", "answer": "@V,hq0040,1", "refused": null}},
+        {"at": 100, "from": 2, "line": "#HLA21,10,hq0041,@", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "answer", "answer": "@V,hq0041,1", "refused": null}},
+        {"at": 200, "from": 2, "line": "#HLF1,21", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "run", "answer": null, "refused": null}},
+        {"at": 300, "from": 1, "line": "#HLS", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": true}, "expect": {"do": "run", "answer": null, "refused": null}},
+        {"at": 400, "from": 2, "line": "#HLS", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "run", "answer": null, "refused": null}},
+        {"at": 500, "from": 2, "line": "#HLQDhq0042,@", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "run", "answer": "@V,hq0042,1", "refused": null}},
+        {"at": 600, "from": 2, "line": "#HLU", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "refuse", "answer": null, "refused": "#HL:REFUSED #HLU node=2"}},
+        {"check": {"hw": 21, "riseFloor": 21, "fanFloor": 21, "permN": 0, "foreignStop": false}}
+      ]
+    },
+    {
+      "name": "R2-radio I1",
+      "source": "radio review round 2, I1",
+      "firmware": "1.1.0",
+      "guard": 2,
+      "hw": 30,
+      "steps": [
+        {"at": 0, "from": 2, "line": "#HLQDhq0208,@", "lift": {"state": "IDLE", "pos": 0, "homed": false, "upper": false, "lower": true, "fan": false}, "expect": {"do": "run", "answer": "@V,hq0208,1", "refused": null}},
+        {"at": 100, "from": 2, "line": "#HLA31,10,hq0209,@", "lift": {"state": "IDLE", "pos": 0, "homed": false, "upper": false, "lower": true, "fan": false}, "expect": {"do": "answer", "answer": "@V,hq0209,1", "refused": null}},
+        {"at": 200, "from": 2, "line": "#HLA30,0,hq0207,@", "lift": {"state": "IDLE", "pos": 0, "homed": false, "upper": false, "lower": true, "fan": false}, "expect": {"do": "answer", "answer": "@V,hq0207,0", "refused": null}},
+        {"at": 300, "from": 2, "line": "#HLF1,31", "lift": {"state": "IDLE", "pos": 0, "homed": false, "upper": false, "lower": true, "fan": false}, "expect": {"do": "run", "answer": null, "refused": null}},
+        {"at": 400, "from": 2, "line": "#HLU", "lift": {"state": "IDLE", "pos": 0, "homed": false, "upper": false, "lower": true, "fan": false}, "expect": {"do": "run", "answer": null, "refused": null}},
+        {"check": {"hw": 31, "riseFloor": 30, "fanFloor": 30, "permN": 31, "foreignStop": false}}
+      ]
+    },
+    {
+      "name": "fence poll",
+      "source": "ordering study, the poll case",
+      "firmware": "1.1.0",
+      "guard": 2,
+      "hw": 40,
+      "steps": [
+        {"at": 0, "from": 2, "line": "#HLQDhq0050,@", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "run", "answer": "@V,hq0050,1", "refused": null}},
+        {"at": 100, "from": 2, "line": "#HLA41,10,hq0051,@", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "answer", "answer": "@V,hq0051,1", "refused": null}},
+        {"at": 200, "from": 2, "line": "#HLF1,41", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "run", "answer": null, "refused": null}},
+        {"at": 1200, "from": 2, "line": "#HLA41,0,hq0052,@", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": true}, "expect": {"do": "answer", "answer": "@V,hq0052,1", "refused": null}},
+        {"check": {"riseFloor": 41, "fanFloor": 40, "permN": 0}},
+        {"at": 1300, "from": 2, "line": "#HLU", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": true}, "expect": {"do": "refuse", "answer": null, "refused": "#HL:REFUSED #HLU node=2"}},
+        {"at": 1400, "from": 2, "line": "#HLF0", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": true}, "expect": {"do": "run", "answer": null, "refused": null}},
+        {"at": 1500, "from": 2, "line": "#HLX", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "run", "answer": null, "refused": null}},
+        {"at": 1600, "from": 2, "line": "#HLD", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "run", "answer": null, "refused": null}},
+        {"check": {"hw": 41, "riseFloor": 41, "fanFloor": 41, "permN": 0, "foreignStop": false}}
+      ]
+    },
+    {
+      "name": "AR B1",
+      "source": "guard attack, radio, B1",
+      "firmware": "1.1.0",
+      "guard": 2,
+      "hw": 50,
+      "steps": [
+        {"at": 0, "from": 2, "line": "#HLQDhq0060,@", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "run", "answer": "@V,hq0060,1", "refused": null}},
+        {"at": 100, "from": 2, "line": "#HLA51,10,hq0061,@", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "answer", "answer": "@V,hq0061,1", "refused": null}},
+        {"at": 200, "from": 2, "line": "#HLU", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "run", "answer": null, "refused": null}},
+        {"at": 1000, "from": 1, "line": "#HLS", "lift": {"state": "MOVING_UP", "pos": 800, "homed": true, "upper": false, "lower": false, "fan": true}, "expect": {"do": "run", "answer": null, "refused": null}},
+        {"at": 1100, "from": 2, "line": "#HLF1,51", "lift": {"state": "STOPPED", "pos": 1000, "homed": true, "upper": false, "lower": false, "fan": false}, "expect": {"do": "refuse", "answer": null, "refused": "#HL:REFUSED #HLF1,51 node=2"}},
+        {"check": {"hw": 51, "riseFloor": 51, "fanFloor": 51, "permN": 0, "foreignStop": true}}
+      ]
+    },
+    {
+      "name": "AR I1",
+      "source": "guard attack, radio, I1",
+      "firmware": "1.1.0",
+      "guard": 2,
+      "hw": 60,
+      "steps": [
+        {"at": 0, "from": 2, "line": "#HLQDhq0070,@", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "run", "answer": "@V,hq0070,1", "refused": null}},
+        {"at": 100, "from": 2, "line": "#HLA61,10,hq0071,@", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "answer", "answer": "@V,hq0071,1", "refused": null}},
+        {"at": 200, "from": 2, "line": "#HLU", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "run", "answer": null, "refused": null}},
+        {"at": 3000, "from": 2, "line": "#HLD", "lift": {"state": "IDLE", "pos": 1500, "homed": true, "upper": false, "lower": false, "fan": false}, "expect": {"do": "run", "answer": null, "refused": null}},
+        {"at": 6000, "from": 2, "line": "#HLA61,0,hq0072,@", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "answer", "answer": "@V,hq0072,1", "refused": null}},
+        {"reboot": true},
+        {"check": {"guard": 2, "hw": 61, "riseFloor": 61, "fanFloor": 61, "permN": 0, "foreignStop": false}},
+        {"at": 7000, "from": 2, "line": "#HLA61,10,hq0071,@", "lift": {"state": "IDLE", "pos": 0, "homed": false, "upper": false, "lower": true, "fan": false}, "expect": {"do": "answer", "answer": "@V,hq0071,0", "refused": null}},
+        {"at": 7100, "from": 2, "line": "#HLU", "lift": {"state": "IDLE", "pos": 0, "homed": false, "upper": false, "lower": true, "fan": false}, "expect": {"do": "refuse", "answer": null, "refused": "#HL:REFUSED #HLU node=2"}},
+        {"at": 7200, "from": 2, "line": "#HLF1,61", "lift": {"state": "IDLE", "pos": 0, "homed": false, "upper": false, "lower": true, "fan": false}, "expect": {"do": "refuse", "answer": null, "refused": "#HL:REFUSED #HLF1,61 node=2"}}
+      ]
+    },
+    {
+      "name": "AR I2",
+      "source": "guard attack, radio, I2",
+      "firmware": "1.1.0",
+      "guard": 2,
+      "hw": 70,
+      "steps": [
+        {"at": 0, "from": 2, "line": "#HLD", "lift": {"state": "IDLE", "pos": 1500, "homed": true, "upper": false, "lower": false, "fan": false}, "expect": {"do": "run", "answer": null, "refused": null}},
+        {"at": 500, "from": 2, "line": "#HLQDhq0080,@", "lift": {"state": "MOVING_DOWN", "pos": 800, "homed": true, "upper": false, "lower": false, "fan": false}, "expect": {"do": "run", "answer": "@V,hq0080,0", "refused": null}},
+        {"at": 600, "from": 2, "line": "#HLA71,10,hq0081,@", "lift": {"state": "MOVING_DOWN", "pos": 800, "homed": true, "upper": false, "lower": false, "fan": false}, "expect": {"do": "answer", "answer": "@V,hq0081,1", "refused": null}},
+        {"at": 2000, "tick": true, "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}},
+        {"check": {"hw": 71, "riseFloor": 70, "permN": 71}},
+        {"at": 2100, "from": 2, "line": "#HLF1,71", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "run", "answer": null, "refused": null}},
+        {"at": 2200, "from": 2, "line": "#HLU", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "run", "answer": null, "refused": null}}
+      ]
+    },
+    {
+      "name": "AO I1",
+      "source": "guard attack, operations, I1",
+      "firmware": "1.1.0",
+      "guard": 2,
+      "hw": 80,
+      "steps": [
+        {"at": 0, "from": 1, "line": "#HLF0", "lift": {"state": "IDLE", "pos": 1500, "homed": true, "upper": false, "lower": false, "fan": true}, "expect": {"do": "run", "answer": null, "refused": null}},
+        {"at": 100, "from": 1, "line": "#HLD", "lift": {"state": "IDLE", "pos": 1500, "homed": true, "upper": false, "lower": false, "fan": false}, "expect": {"do": "run", "answer": null, "refused": null}},
+        {"at": 200, "from": 2, "line": "#HLQDhq0090,@", "lift": {"state": "MOVING_DOWN", "pos": 800, "homed": true, "upper": false, "lower": false, "fan": false}, "expect": {"do": "run", "answer": "@V,hq0090,0", "refused": null}},
+        {"at": 300, "from": 2, "line": "#HLA81,10,hq0091,@", "lift": {"state": "MOVING_DOWN", "pos": 800, "homed": true, "upper": false, "lower": false, "fan": false}, "expect": {"do": "answer", "answer": "@V,hq0091,1", "refused": null}},
+        {"at": 400, "from": 1, "line": "#HLD", "lift": {"state": "MOVING_DOWN", "pos": 800, "homed": true, "upper": false, "lower": false, "fan": false}, "expect": {"do": "run_end_only", "answer": null, "refused": null}},
+        {"check": {"hw": 81, "riseFloor": 81, "fanFloor": 81, "permN": 0, "foreignStop": true}},
+        {"at": 500, "from": 2, "line": "#HLF1,81", "lift": {"state": "MOVING_DOWN", "pos": 800, "homed": true, "upper": false, "lower": false, "fan": false}, "expect": {"do": "refuse", "answer": null, "refused": "#HL:REFUSED #HLF1,81 node=2"}},
+        {"at": 600, "from": 2, "line": "#HLU", "lift": {"state": "MOVING_DOWN", "pos": 800, "homed": true, "upper": false, "lower": false, "fan": false}, "expect": {"do": "refuse", "answer": null, "refused": "#HL:REFUSED #HLU node=2"}},
+        {"at": 700, "from": 2, "line": "#HLA82,10,hq0092,@", "lift": {"state": "MOVING_DOWN", "pos": 800, "homed": true, "upper": false, "lower": false, "fan": false}, "expect": {"do": "answer", "answer": "@V,hq0092,0", "refused": null}},
+        {"check": {"hw": 81}}
+      ]
+    },
+    {
+      "name": "AO I2",
+      "source": "guard attack, operations, I2",
+      "firmware": "1.1.0",
+      "guard": 2,
+      "hw": 90,
+      "steps": [
+        {"at": 0, "from": 1, "line": "#HLD", "lift": {"state": "IDLE", "pos": 1500, "homed": true, "upper": false, "lower": false, "fan": false}, "expect": {"do": "run", "answer": null, "refused": null}},
+        {"at": 100, "from": 1, "line": "#HLS", "lift": {"state": "MOVING_DOWN", "pos": 800, "homed": true, "upper": false, "lower": false, "fan": false}, "expect": {"do": "run", "answer": null, "refused": null}},
+        {"at": 200, "from": 2, "line": "#HLS", "lift": {"state": "STOPPED", "pos": 1000, "homed": true, "upper": false, "lower": false, "fan": false}, "expect": {"do": "run", "answer": null, "refused": null}},
+        {"at": 300, "from": 1, "line": "#HLD", "lift": {"state": "STOPPED", "pos": 1000, "homed": true, "upper": false, "lower": false, "fan": false}, "expect": {"do": "run", "answer": null, "refused": null}},
+        {"at": 400, "from": 2, "line": "#HLS", "lift": {"state": "MOVING_DOWN", "pos": 800, "homed": true, "upper": false, "lower": false, "fan": false}, "expect": {"do": "run", "answer": null, "refused": null}},
+        {"check": {"hw": 90, "permN": 0, "foreignStop": true}}
+      ]
+    },
+    {
+      "name": "RW-radio I2",
+      "source": "rewrite review, radio, I2",
+      "firmware": "1.1.0",
+      "guard": 2,
+      "hw": 100,
+      "steps": [
+        {"at": 0, "from": 2, "line": "#HLQDhq0100,@", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "run", "answer": "@V,hq0100,1", "refused": null}},
+        {"at": 100, "from": 1, "line": "#HLS", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "run", "answer": null, "refused": null}},
+        {"at": 200, "from": 2, "line": "#HLA101,10,hq0101,@", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "answer", "answer": "@V,hq0101,0", "refused": null}},
+        {"check": {"hw": 100, "foreignStop": true}},
+        {"at": 300, "from": 2, "line": "#HLF1,101", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "refuse", "answer": null, "refused": "#HL:REFUSED #HLF1,101 node=2"}},
+        {"at": 400, "from": 2, "line": "#HLU", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "refuse", "answer": null, "refused": "#HL:REFUSED #HLU node=2"}},
+        {"at": 500, "from": 2, "line": "#HLQDhq0102,@", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "run", "answer": "@V,hq0102,1", "refused": null}},
+        {"at": 600, "from": 2, "line": "#HLA101,10,hq0103,@", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "answer", "answer": "@V,hq0103,1", "refused": null}},
+        {"check": {"hw": 101, "permN": 101, "foreignStop": false}}
+      ]
+    },
+    {
+      "name": "5.11 on the droid",
+      "source": "design 5.11, checks 1 to 9 and 8b",
+      "firmware": "1.1.0",
+      "guard": 0,
+      "hw": 0,
+      "steps": [
+        {"at": 0, "from": 2, "line": "#HLI", "lift": {"state": "IDLE", "pos": 0, "homed": false, "upper": false, "lower": true, "fan": false}, "expect": {"do": "run", "answer": null, "refused": null}},
+        {"check": {"guard": 0, "hw": 0, "permN": 0}},
+        {"at": 1000, "from": 2, "line": "#HLAG2", "lift": {"state": "IDLE", "pos": 0, "homed": false, "upper": false, "lower": true, "fan": false}, "expect": {"do": "none", "answer": null, "refused": null}},
+        {"at": 1100, "from": 2, "line": "#HLI", "lift": {"state": "IDLE", "pos": 0, "homed": false, "upper": false, "lower": true, "fan": false}, "expect": {"do": "run", "answer": null, "refused": null}},
+        {"check": {"guard": 2}},
+        {"at": 2000, "from": 1, "line": "#HLU", "lift": {"state": "IDLE", "pos": 0, "homed": false, "upper": false, "lower": true, "fan": false}, "expect": {"do": "refuse", "answer": null, "refused": "#HL:REFUSED #HLU node=1"}},
+        {"at": 3000, "from": 2, "line": "#HLQDq1,@", "lift": {"state": "IDLE", "pos": 0, "homed": false, "upper": false, "lower": true, "fan": false}, "expect": {"do": "run", "answer": "@V,q1,1", "refused": null}},
+        {"at": 4000, "from": 2, "line": "#HLA1,120,c1,@", "lift": {"state": "IDLE", "pos": 0, "homed": false, "upper": false, "lower": true, "fan": false}, "expect": {"do": "answer", "answer": "@V,c1,1", "refused": null}},
+        {"at": 5000, "from": 1, "line": "#HLH", "lift": {"state": "IDLE", "pos": 0, "homed": false, "upper": false, "lower": true, "fan": false}, "expect": {"do": "refuse", "answer": null, "refused": "#HL:REFUSED #HLH node=1"}},
+        {"at": 6000, "from": 2, "line": "#HLF1,1", "lift": {"state": "IDLE", "pos": 0, "homed": false, "upper": false, "lower": true, "fan": false}, "expect": {"do": "run", "answer": null, "refused": null}},
+        {"at": 6100, "from": 2, "line": "#HLU", "lift": {"state": "IDLE", "pos": 0, "homed": false, "upper": false, "lower": true, "fan": false}, "expect": {"do": "run", "answer": null, "refused": null}},
+        {"at": 30000, "from": 1, "line": "#HLS", "lift": {"state": "IDLE", "pos": 1500, "homed": true, "upper": false, "lower": false, "fan": true}, "expect": {"do": "run", "answer": null, "refused": null}},
+        {"at": 31000, "from": 2, "line": "#HLF1,1", "lift": {"state": "IDLE", "pos": 1500, "homed": true, "upper": false, "lower": false, "fan": false}, "expect": {"do": "refuse", "answer": null, "refused": "#HL:REFUSED #HLF1,1 node=2"}},
+        {"at": 31100, "from": 2, "line": "#HLU", "lift": {"state": "IDLE", "pos": 1500, "homed": true, "upper": false, "lower": false, "fan": false}, "expect": {"do": "refuse", "answer": null, "refused": "#HL:REFUSED #HLU node=2"}},
+        {"at": 40000, "from": 2, "line": "#HLA2,120,c2,@", "lift": {"state": "IDLE", "pos": 1500, "homed": true, "upper": false, "lower": false, "fan": false}, "expect": {"do": "answer", "answer": "@V,c2,0", "refused": null}},
+        {"at": 41000, "from": 2, "line": "#HLQDq2,@", "lift": {"state": "IDLE", "pos": 1500, "homed": true, "upper": false, "lower": false, "fan": false}, "expect": {"do": "run", "answer": "@V,q2,0", "refused": null}},
+        {"at": 42000, "from": 2, "line": "#HLA2,120,c3,@", "lift": {"state": "IDLE", "pos": 1500, "homed": true, "upper": false, "lower": false, "fan": false}, "expect": {"do": "answer", "answer": "@V,c3,1", "refused": null}},
+        {"at": 43000, "from": 1, "line": "#HLF0", "lift": {"state": "IDLE", "pos": 1500, "homed": true, "upper": false, "lower": false, "fan": false}, "expect": {"do": "run", "answer": null, "refused": null}},
+        {"at": 44000, "from": 2, "line": "#HLF1,2", "lift": {"state": "IDLE", "pos": 1500, "homed": true, "upper": false, "lower": false, "fan": false}, "expect": {"do": "refuse", "answer": null, "refused": "#HL:REFUSED #HLF1,2 node=2"}},
+        {"at": 50000, "from": 2, "line": "#HLD", "lift": {"state": "IDLE", "pos": 1500, "homed": true, "upper": false, "lower": false, "fan": false}, "expect": {"do": "run", "answer": null, "refused": null}},
+        {"at": 50100, "from": 2, "line": "#HLA2,0,c4,@", "lift": {"state": "MOVING_DOWN", "pos": 800, "homed": true, "upper": false, "lower": false, "fan": false}, "expect": {"do": "answer", "answer": "@V,c4,0", "refused": null}},
+        {"at": 55000, "from": 2, "line": "#HLA2,0,c5,@", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "answer", "answer": "@V,c5,1", "refused": null}},
+        {"at": 60000, "from": 2, "line": "#HLA2,120,c6,@", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "answer", "answer": "@V,c6,0", "refused": null}},
+        {"at": 61000, "from": 2, "line": "#HLR", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "run", "answer": null, "refused": null}},
+        {"reboot": true},
+        {"at": 70000, "from": 2, "line": "#HLI", "lift": {"state": "IDLE", "pos": 0, "homed": false, "upper": false, "lower": true, "fan": false}, "expect": {"do": "run", "answer": null, "refused": null}},
+        {"check": {"guard": 2, "hw": 2, "riseFloor": 2, "fanFloor": 2, "permN": 0, "foreignStop": false}},
+        {"at": 71000, "from": 2, "line": "#HLA3,120,c7,@", "lift": {"state": "IDLE", "pos": 0, "homed": false, "upper": false, "lower": true, "fan": false}, "expect": {"do": "answer", "answer": "@V,c7,1", "refused": null}},
+        {"at": 72000, "from": 1, "line": "#HLD", "lift": {"state": "IDLE", "pos": 0, "homed": false, "upper": false, "lower": true, "fan": false}, "expect": {"do": "run", "answer": null, "refused": null}},
+        {"at": 73000, "from": 2, "line": "#HLU", "lift": {"state": "IDLE", "pos": 0, "homed": false, "upper": false, "lower": true, "fan": false}, "expect": {"do": "refuse", "answer": null, "refused": "#HL:REFUSED #HLU node=2"}},
+        {"at": 80000, "from": 2, "line": "#HLQDq9,@", "lift": {"state": "IDLE", "pos": 0, "homed": false, "upper": false, "lower": true, "fan": false}, "expect": {"do": "run", "answer": "@V,q9,1", "refused": null}},
+        {"at": 81000, "from": 2, "line": "#HLA4,120,c8,@", "lift": {"state": "IDLE", "pos": 0, "homed": false, "upper": false, "lower": true, "fan": false}, "expect": {"do": "answer", "answer": "@V,c8,1", "refused": null}},
+        {"at": 82000, "from": 2, "line": "#HLZX1", "lift": {"state": "IDLE", "pos": 0, "homed": false, "upper": false, "lower": true, "fan": false}, "expect": {"do": "run", "answer": null, "refused": null}},
+        {"at": 83000, "end": true, "from": 0},
+        {"check": {"hw": 4, "riseFloor": 4, "fanFloor": 4, "permN": 0}},
+        {"at": 150000, "end": true, "from": 0},
+        {"at": 151000, "from": 2, "line": "#HLF1,4", "lift": {"state": "IDLE", "pos": 0, "homed": false, "upper": false, "lower": true, "fan": false}, "expect": {"do": "refuse", "answer": null, "refused": "#HL:REFUSED #HLF1,4 node=2"}},
+        {"at": 160000, "from": 2, "line": "#HLAG0", "lift": {"state": "IDLE", "pos": 0, "homed": false, "upper": false, "lower": true, "fan": false}, "expect": {"do": "none", "answer": null, "refused": null}},
+        {"at": 161000, "from": 2, "line": "#HLI", "lift": {"state": "IDLE", "pos": 0, "homed": false, "upper": false, "lower": true, "fan": false}, "expect": {"do": "run", "answer": null, "refused": null}},
+        {"check": {"guard": 0}}
+      ]
+    },
+    {
+      "name": "guard off",
+      "source": "design 5.5, the guard off: nothing gated, the guard lines answer 2",
+      "firmware": "1.1.0",
+      "guard": 0,
+      "hw": 0,
+      "steps": [
+        {"at": 0, "from": 7, "line": "#HLU", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "run", "answer": null, "refused": null}},
+        {"at": 100, "from": 7, "line": "#HLF1", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "run", "answer": null, "refused": null}},
+        {"at": 200, "from": 7, "line": "#HLF1,9", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "run", "answer": null, "refused": null}},
+        {"at": 300, "from": 2, "line": "#HLA1,10,v1,@", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "answer", "answer": "@V,v1,2", "refused": null}},
+        {"at": 400, "from": 2, "line": "#HLA1,0,v2,@", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "answer", "answer": "@V,v2,2", "refused": null}},
+        {"at": 500, "from": 1, "line": "#HLS", "lift": {"state": "MOVING_UP", "pos": 800, "homed": true, "upper": false, "lower": false, "fan": true}, "expect": {"do": "run", "answer": null, "refused": null}},
+        {"at": 600, "from": 1, "line": "#HLD", "lift": {"state": "MOVING_DOWN", "pos": 800, "homed": true, "upper": false, "lower": false, "fan": false}, "expect": {"do": "run_end_only", "answer": null, "refused": null}},
+        {"check": {"guard": 0, "hw": 0, "permN": 0, "foreignStop": false}}
+      ]
+    },
+    {
+      "name": "answer 2 to another node",
+      "source": "design 5.1, a grant or close-ask not from the guard node answers 2",
+      "firmware": "1.1.0",
+      "guard": 2,
+      "hw": 5,
+      "steps": [
+        {"at": 0, "from": 1, "line": "#HLA6,10,v1,@", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "answer", "answer": "@V,v1,2", "refused": null}},
+        {"at": 100, "from": 0, "line": "#HLA6,10,v2,@", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "answer", "answer": "@V,v2,2", "refused": null}},
+        {"at": 200, "from": 1, "line": "#HLA6,0,v3,@", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "answer", "answer": "@V,v3,2", "refused": null}},
+        {"check": {"hw": 5, "riseFloor": 5, "permN": 0}}
+      ]
+    },
+    {
+      "name": "gate",
+      "source": "design 5.4, the gate",
+      "firmware": "1.1.0",
+      "guard": 2,
+      "hw": 5,
+      "steps": [
+        {"at": 0, "from": 1, "line": "#HLU", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "refuse", "answer": null, "refused": "#HL:REFUSED #HLU node=1"}},
+        {"at": 100, "from": 2, "line": "#HLU", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "refuse", "answer": null, "refused": "#HL:REFUSED #HLU node=2"}},
+        {"at": 200, "from": 2, "line": "#HLH", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "refuse", "answer": null, "refused": "#HL:REFUSED #HLH node=2"}},
+        {"at": 300, "from": 2, "line": "#HLG50", "lift": {"state": "IDLE", "pos": 0, "homed": false, "upper": false, "lower": true, "fan": false}, "expect": {"do": "refuse", "answer": null, "refused": "#HL:REFUSED #HLG50 node=2"}},
+        {"at": 400, "from": 2, "line": "#HLG1000", "lift": {"state": "IDLE", "pos": 1000, "homed": true, "upper": false, "lower": false, "fan": false}, "expect": {"do": "run", "answer": null, "refused": null}},
+        {"at": 500, "from": 1, "line": "#HLG-100", "lift": {"state": "IDLE", "pos": 1000, "homed": true, "upper": false, "lower": false, "fan": false}, "expect": {"do": "run", "answer": null, "refused": null}},
+        {"at": 600, "from": 2, "line": "#HLF1", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "refuse", "answer": null, "refused": "#HL:REFUSED #HLF1 node=2"}},
+        {"at": 700, "from": 0, "line": "#HLU", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "run", "answer": null, "refused": null}},
+        {"at": 800, "from": 0, "line": "#HLF1", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "run", "answer": null, "refused": null}},
+        {"at": 900, "from": 2, "line": "#HLQDg1,@", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "run", "answer": "@V,g1,1", "refused": null}},
+        {"at": 1000, "from": 2, "line": "#HLA6,10,g2,@", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "answer", "answer": "@V,g2,1", "refused": null}},
+        {"at": 1100, "from": 1, "line": "#HLU", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "refuse", "answer": null, "refused": "#HL:REFUSED #HLU node=1"}},
+        {"at": 1200, "from": 2, "line": "#HLG800", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "run", "answer": null, "refused": null}},
+        {"at": 1300, "from": 2, "line": "#HLH", "lift": {"state": "MOVING_UP", "pos": 800, "homed": true, "upper": false, "lower": false, "fan": true}, "expect": {"do": "run", "answer": null, "refused": null}},
+        {"at": 1400, "from": 2, "line": "#HLF1", "lift": {"state": "MOVING_UP", "pos": 800, "homed": true, "upper": false, "lower": false, "fan": true}, "expect": {"do": "refuse", "answer": null, "refused": "#HL:REFUSED #HLF1 node=2"}},
+        {"at": 1500, "from": 3, "line": "#HLF1,6", "lift": {"state": "MOVING_UP", "pos": 800, "homed": true, "upper": false, "lower": false, "fan": true}, "expect": {"do": "refuse", "answer": null, "refused": "#HL:REFUSED #HLF1,6 node=3"}},
+        {"at": 1600, "from": 2, "line": "#HLF1,6", "lift": {"state": "MOVING_UP", "pos": 800, "homed": true, "upper": false, "lower": false, "fan": true}, "expect": {"do": "run", "answer": null, "refused": null}}
+      ]
+    },
+    {
+      "name": "grant refusals",
+      "source": "design 5.1, the grant's answers",
+      "firmware": "1.1.0",
+      "guard": 2,
+      "hw": 10,
+      "steps": [
+        {"at": 0, "from": 2, "line": "#HLQDr0,@", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "run", "answer": "@V,r0,1", "refused": null}},
+        {"at": 100, "from": 2, "line": "#HLA10,10,r1,@", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "answer", "answer": "@V,r1,0", "refused": null}},
+        {"at": 200, "from": 2, "line": "#HLA9,10,r2,@", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "answer", "answer": "@V,r2,0", "refused": null}},
+        {"at": 300, "from": 2, "line": "#HLA12,10,r3,@", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "answer", "answer": "@V,r3,1", "refused": null}},
+        {"at": 400, "from": 2, "line": "#HLA11,10,r4,@", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "answer", "answer": "@V,r4,0", "refused": null}},
+        {"at": 500, "from": 2, "line": "#HLA12,10,r5,@", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "answer", "answer": "@V,r5,1", "refused": null}},
+        {"at": 600, "from": 2, "line": "#HLA13,10,r6,@", "lift": {"state": "ERROR", "pos": 900, "homed": true, "upper": false, "lower": false, "fan": false}, "expect": {"do": "answer", "answer": "@V,r6,0", "refused": null}},
+        {"check": {"hw": 12, "riseFloor": 12, "permN": 0}},
+        {"store": "fail"},
+        {"at": 700, "from": 2, "line": "#HLA14,10,r7,@", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "answer", "answer": "@V,r7,0", "refused": null}},
+        {"check": {"hw": 12, "permN": 0}},
+        {"store": "ok"},
+        {"at": 800, "from": 2, "line": "#HLA14,10,r8,@", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "answer", "answer": "@V,r8,1", "refused": null}},
+        {"check": {"hw": 14, "permN": 14}}
+      ]
+    },
+    {
+      "name": "close-ask",
+      "source": "design 5.1 and 5.3, the close-ask, and a fan-on after its close-ask (D54)",
+      "firmware": "1.1.0",
+      "guard": 2,
+      "hw": 7,
+      "steps": [
+        {"at": 0, "from": 2, "line": "#HLA7,0,k1,@", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "answer", "answer": "@V,k1,1", "refused": null}},
+        {"at": 100, "from": 2, "line": "#HLA8,0,k2,@", "lift": {"state": "MOVING_DOWN", "pos": 800, "homed": true, "upper": false, "lower": false, "fan": false}, "expect": {"do": "answer", "answer": "@V,k2,0", "refused": null}},
+        {"check": {"hw": 8, "riseFloor": 8, "fanFloor": 7}},
+        {"at": 150, "from": 2, "line": "#HLF1,8", "lift": {"state": "MOVING_DOWN", "pos": 800, "homed": true, "upper": false, "lower": false, "fan": false}, "expect": {"do": "run", "answer": null, "refused": null}},
+        {"at": 200, "from": 2, "line": "#HLA9,10,k3,@", "lift": {"state": "MOVING_DOWN", "pos": 800, "homed": true, "upper": false, "lower": false, "fan": false}, "expect": {"do": "answer", "answer": "@V,k3,1", "refused": null}},
+        {"at": 300, "from": 2, "line": "#HLA8,0,k4,@", "lift": {"state": "MOVING_DOWN", "pos": -10, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "answer", "answer": "@V,k4,0", "refused": null}},
+        {"at": 400, "from": 2, "line": "#HLA9,0,k5,@", "lift": {"state": "MOVING_DOWN", "pos": -10, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "answer", "answer": "@V,k5,1", "refused": null}},
+        {"check": {"riseFloor": 9, "fanFloor": 7, "permN": 0}},
+        {"at": 500, "from": 2, "line": "#HLF1,9", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "run", "answer": null, "refused": null}}
+      ]
+    },
+    {
+      "name": "close-ask save fails",
+      "source": "design 5.1, a close-ask whose save failed, then a stop (Review Focus 5)",
+      "firmware": "1.1.0",
+      "guard": 2,
+      "hw": 10,
+      "steps": [
+        {"at": 0, "from": 2, "line": "#HLQDs0,@", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "run", "answer": "@V,s0,1", "refused": null}},
+        {"at": 100, "from": 2, "line": "#HLA11,10,s1,@", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "answer", "answer": "@V,s1,1", "refused": null}},
+        {"store": "fail"},
+        {"at": 200, "from": 2, "line": "#HLA12,0,s2,@", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "answer", "answer": "@V,s2,0", "refused": null}},
+        {"check": {"hw": 11, "riseFloor": 12, "fanFloor": 10, "permN": 0}},
+        {"at": 300, "from": 2, "line": "#HLS", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "run", "answer": null, "refused": null}},
+        {"check": {"riseFloor": 12, "fanFloor": 11}},
+        {"store": "ok"},
+        {"at": 400, "from": 2, "line": "#HLA12,10,s3,@", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "answer", "answer": "@V,s3,0", "refused": null}}
+      ]
+    },
+    {
+      "name": "expiry",
+      "source": "design 5.2 and 5.3, a permission expires",
+      "firmware": "1.1.0",
+      "guard": 2,
+      "hw": 0,
+      "steps": [
+        {"at": 0, "from": 2, "line": "#HLA1,10,e1,@", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "answer", "answer": "@V,e1,1", "refused": null}},
+        {"at": 9999, "tick": true, "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}},
+        {"check": {"permN": 1}},
+        {"at": 10000, "from": 2, "line": "#HLU", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "refuse", "answer": null, "refused": "#HL:REFUSED #HLU node=2"}},
+        {"check": {"permN": 0, "riseFloor": 1, "fanFloor": 1}},
+        {"at": 100000, "from": 2, "line": "#HLA2,10,e2,@", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "answer", "answer": "@V,e2,1", "refused": null}},
+        {"at": 110000, "tick": true, "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}},
+        {"check": {"permN": 0, "riseFloor": 2, "fanFloor": 2}}
+      ]
+    },
+    {
+      "name": "ERROR",
+      "source": "design 5.3, the lift in ERROR",
+      "firmware": "1.1.0",
+      "guard": 2,
+      "hw": 0,
+      "steps": [
+        {"at": 0, "from": 2, "line": "#HLA1,10,f1,@", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "answer", "answer": "@V,f1,1", "refused": null}},
+        {"at": 100, "tick": true, "lift": {"state": "ERROR", "pos": 900, "homed": true, "upper": false, "lower": false, "fan": false}},
+        {"check": {"permN": 0, "riseFloor": 1, "fanFloor": 1}},
+        {"at": 200, "from": 2, "line": "#HLX", "lift": {"state": "ERROR", "pos": 900, "homed": true, "upper": false, "lower": false, "fan": false}, "expect": {"do": "run", "answer": null, "refused": null}},
+        {"at": 300, "from": 2, "line": "#HLU", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "refuse", "answer": null, "refused": "#HL:REFUSED #HLU node=2"}}
+      ]
+    },
+    {
+      "name": "guard change",
+      "source": "design 5.1 and 5.3, a change of the guard node",
+      "firmware": "1.1.0",
+      "guard": 2,
+      "hw": 3,
+      "steps": [
+        {"at": 0, "from": 2, "line": "#HLA4,10,g1,@", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "answer", "answer": "@V,g1,1", "refused": null}},
+        {"at": 100, "from": 1, "line": "#HLAG2", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "none", "answer": null, "refused": null}},
+        {"check": {"guard": 2, "permN": 4}},
+        {"at": 200, "from": 1, "line": "#HLAG3", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "none", "answer": null, "refused": null}},
+        {"check": {"guard": 3, "permN": 0, "riseFloor": 4, "fanFloor": 4}},
+        {"at": 300, "from": 2, "line": "#HLA5,10,g2,@", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "answer", "answer": "@V,g2,2", "refused": null}},
+        {"store": "fail"},
+        {"at": 400, "from": 0, "line": "#HLAG5", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "none", "answer": null, "refused": null}},
+        {"check": {"guard": 3}},
+        {"store": "ok"},
+        {"at": 500, "from": 0, "line": "#HLAG0", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "none", "answer": null, "refused": null}},
+        {"check": {"guard": 0}}
+      ]
+    },
+    {
+      "name": "console",
+      "source": "design 5.4, the console and hl are never gated",
+      "firmware": "1.1.0",
+      "guard": 2,
+      "hw": 5,
+      "steps": [
+        {"at": 0, "from": 0, "line": "#HLU", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "run", "answer": null, "refused": null}},
+        {"at": 100, "from": 0, "line": "#HLH", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "run", "answer": null, "refused": null}},
+        {"at": 200, "from": 0, "line": "#HLF1", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "run", "answer": null, "refused": null}},
+        {"at": 300, "from": 0, "line": "#HLF1,3", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "run", "answer": null, "refused": null}},
+        {"at": 400, "from": 0, "line": "#HLD", "lift": {"state": "MOVING_DOWN", "pos": 800, "homed": true, "upper": false, "lower": false, "fan": false}, "expect": {"do": "run", "answer": null, "refused": null}},
+        {"at": 500, "from": 0, "line": "#HLS", "lift": {"state": "MOVING_DOWN", "pos": 800, "homed": true, "upper": false, "lower": false, "fan": false}, "expect": {"do": "run", "answer": null, "refused": null}},
+        {"check": {"foreignStop": false}},
+        {"at": 600, "from": 0, "line": "#HLA6,10,c1,@", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "answer", "answer": "@V,c1,2", "refused": null}}
+      ]
+    },
+    {
+      "name": "foreign ask",
+      "source": "design 5.2, another node's #HLQD leaves a foreign stop (Review Focus 1)",
+      "firmware": "1.1.0",
+      "guard": 2,
+      "hw": 5,
+      "steps": [
+        {"at": 0, "from": 1, "line": "#HLS", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "run", "answer": null, "refused": null}},
+        {"at": 100, "from": 1, "line": "#HLQDliftdown", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "run", "answer": ";V,liftdown,1", "refused": null}},
+        {"at": 200, "from": 2, "line": "#HLA6,10,y1,@", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "answer", "answer": "@V,y1,0", "refused": null}},
+        {"check": {"foreignStop": true}},
+        {"at": 300, "from": 2, "line": "#HLQDy2,@", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "run", "answer": "@V,y2,1", "refused": null}},
+        {"at": 400, "from": 2, "line": "#HLA6,10,y3,@", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "answer", "answer": "@V,y3,1", "refused": null}}
+      ]
+    },
+    {
+      "name": "early stops",
+      "source": "design 5.3, the radio task's early #HLS",
+      "firmware": "1.1.0",
+      "guard": 2,
+      "hw": 5,
+      "steps": [
+        {"at": 0, "from": 2, "line": "#HLA6,10,x1,@", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "answer", "answer": "@V,x1,1", "refused": null}},
+        {"at": 100, "end": true, "from": 2},
+        {"check": {"permN": 0, "foreignStop": false}},
+        {"at": 200, "from": 2, "line": "#HLQDx2,@", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "run", "answer": "@V,x2,1", "refused": null}},
+        {"at": 300, "from": 2, "line": "#HLA7,10,x3,@", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "answer", "answer": "@V,x3,1", "refused": null}},
+        {"at": 400, "end": true, "from": 1},
+        {"check": {"permN": 0, "foreignStop": true}},
+        {"at": 500, "from": 2, "line": "#HLA8,10,x4,@", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "answer", "answer": "@V,x4,0", "refused": null}}
+      ]
+    },
+    {
+      "name": "fix 1",
+      "source": "design 5.6, a lift lowering onto its switch is down",
+      "firmware": "1.1.0",
+      "guard": 0,
+      "hw": 0,
+      "steps": [
+        {"at": 0, "from": 5, "line": "#HLQDd1,@", "lift": {"state": "MOVING_DOWN", "pos": -10, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "run", "answer": "@V,d1,1", "refused": null}},
+        {"at": 100, "from": 5, "line": "#HLQDd2,@", "lift": {"state": "MOVING_DOWN", "pos": 800, "homed": true, "upper": false, "lower": false, "fan": false}, "expect": {"do": "run", "answer": "@V,d2,0", "refused": null}}
+      ]
+    }
+  ]
+}

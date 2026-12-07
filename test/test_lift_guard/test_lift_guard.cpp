@@ -1,6 +1,7 @@
 #include <unity.h>
 #include <stdio.h>
 #include <string.h>
+#include <memory>
 #include "LiftGuard.h"
 
 using namespace lift;
@@ -753,6 +754,80 @@ void test_would_gate() {
   TEST_ASSERT_FALSE(off.wouldGate("#HLG-100", downNotHomed()));
 }
 
+// ---- The shared fixture test/fixtures/lift-guard-cases.json, every case replayed ----
+
+#include "guard_cases.inc"   // written from the fixture by python3 tools/gen_guard_cases.py
+
+static const char* doName(GuardAction a) {
+  switch (a) {
+    case GuardAction::RUN:          return "run";
+    case GuardAction::RUN_END_ONLY: return "run_end_only";
+    case GuardAction::REFUSE:       return "refuse";
+    case GuardAction::ANSWER:       return "answer";
+    case GuardAction::DONE:         return "none";
+  }
+  return "?";
+}
+
+static char s_where[96];
+static const char* where(const GuardCase& k, size_t i, const char* what) {
+  snprintf(s_where, sizeof(s_where), "case \"%s\" step %u: %s", k.name, (unsigned)i, what);
+  return s_where;
+}
+
+// The line the lift sends back for a line step: a guard answer, a #HLQD's answer, or none
+static const char* answerFor(const char* line, const GuardResult& r, const Status& s, char* out, size_t n) {
+  DownQuery q;
+  int len;
+  if (r.action == GuardAction::ANSWER) len = formatGuardAnswer(r.reply, r.answer, out, n);
+  else if (r.action == GuardAction::RUN && parseDownQuery(line, q)) len = formatDownAnswer(q, isLiftDown(s), out, n);
+  else return nullptr;
+  return len < 0 ? "(does not fit)" : out;
+}
+
+static void checkState(const GuardCase& k, size_t i, const LiftGuard& g, const CaseCheck& c, uint32_t at) {
+  if (c.guard >= 0) TEST_ASSERT_EQUAL_UINT8_MESSAGE(c.guard, g.guardNode(), where(k, i, "guard"));
+  if (c.hw >= 0) TEST_ASSERT_EQUAL_UINT32_MESSAGE(c.hw, g.hw(), where(k, i, "hw"));
+  if (c.riseFloor >= 0) TEST_ASSERT_EQUAL_UINT32_MESSAGE(c.riseFloor, g.riseFloor(), where(k, i, "riseFloor"));
+  if (c.fanFloor >= 0) TEST_ASSERT_EQUAL_UINT32_MESSAGE(c.fanFloor, g.fanFloor(), where(k, i, "fanFloor"));
+  if (c.permN >= 0) TEST_ASSERT_EQUAL_UINT32_MESSAGE(c.permN, g.permN(at), where(k, i, "permN"));
+  if (c.foreignStop >= 0) TEST_ASSERT_EQUAL_MESSAGE(c.foreignStop == 1, g.foreignStop(), where(k, i, "foreignStop"));
+}
+
+// A fresh store holding the case's guard and hw, saves succeeding; then each step in order
+static void replay(const GuardCase& k) {
+  FakeStore st(k.guard, k.hw);
+  std::unique_ptr<LiftGuard> g(new LiftGuard(st));
+  g->begin();
+  for (size_t i = 0; i < k.count; i++) {
+    const CaseStep& p = k.steps[i];
+    const Status s = snap(p.lift.state, p.lift.pos, p.lift.homed, p.lift.upper, p.lift.lower, p.lift.fan);
+    switch (p.kind) {
+      case StepKind::LINE: {
+        GuardResult r = g->onLine(p.from, p.line, s, p.at);
+        TEST_ASSERT_EQUAL_STRING_MESSAGE(p.expectDo, doName(r.action), where(k, i, "do"));
+        char answer[48], refused[64];
+        const char* sent = answerFor(p.line, r, s, answer, sizeof(answer));
+        TEST_ASSERT_EQUAL_STRING_MESSAGE(p.answer, sent, where(k, i, "answer"));
+        bool refuse = r.action == GuardAction::REFUSE;
+        if (refuse) TEST_ASSERT_TRUE_MESSAGE(LiftGuard::formatRefused(p.line, p.from, refused, sizeof(refused)),
+                                             where(k, i, "refused does not fit"));
+        TEST_ASSERT_EQUAL_STRING_MESSAGE(p.refused, refuse ? refused : nullptr, where(k, i, "refused"));
+        break;
+      }
+      case StepKind::TICK:   g->tick(p.at, s); break;
+      case StepKind::REBOOT: g.reset(new LiftGuard(st)); g->begin(); break;
+      case StepKind::STORE:  st.fail = !p.storeOk; break;
+      case StepKind::CHECK:  checkState(k, i, *g, p.check, p.at); break;
+      case StepKind::END:    g->endFrom(p.from, p.at); break;
+    }
+  }
+}
+
+void test_fixture_cases() {
+  for (size_t c = 0; c < GUARD_CASE_COUNT; c++) replay(GUARD_CASES[c]);
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_parse_guard_set);
@@ -797,5 +872,6 @@ int main() {
   RUN_TEST(test_permission_expiry_across_millis_wrap);
   RUN_TEST(test_tick_error_ends_once);
   RUN_TEST(test_would_gate);
+  RUN_TEST(test_fixture_cases);
   return UNITY_END();
 }
