@@ -261,32 +261,42 @@ Over USB (`hl` prints what a WCB would be sent):
 
 Over the mesh, on any droid: the guard node is WCB 2, another WCB is WCB 1,
 and node 15 is the lift. Pie panels or anything else on the lift's path
-are locked first. The grants last 120 s so the lines can be typed, and the
-numbers assume hw=0 at the start. If a check stops part-way, send
-`;w15,#HLAG0` from any WCB before leaving the droid:
+are opened first and then locked open (Pie 3 on the dome), so nothing closed
+meets the lift in LC4. LC8b needs Wi-Fi profile 1 stored on the lift
+(docs/MAINTENANCE_API.md) and a laptop on that network. The grants last
+120 s so the lines can be typed, and the numbers assume hw=0 at the start.
+If a check stops part-way, send `;w15,#HLAG0` from any WCB before leaving
+the droid:
 
     STEP  SEND                                          EXPECT
     ----  --------------------------------------------  ---------------------------------------
     LC1   from WCB 2: ;w15,#HLI                         ver=1.1.0 ... guard=0 hw=0 perm=0
     LC2   from WCB 2: ;w15,#HLAG2, then ;w15,#HLI       guard=2
     LC3   from WCB 1: ;w15,#HLU                         refused: #HL:REFUSED #HLU node=1
-    LC4   from WCB 2: ;w15,#HLQDq1,@ then               @V,c1,1
-          ;w15,#HLA1,120,c1,@; from WCB 1: ;w15,#HLH    refused; then from WCB 2:
-          from WCB 2: ;w15,#HLF1,1^;w15,#HLU            the fan comes on, the lift homes and
-                                                        rises
-    LC5   once up, from WCB 1: ;w15,#HLS; from          the lift stops; both lines refused
+    LC4   from WCB 2: ;w15,#HLQDq1,@, then              @V,c1,1; WCB 1's #HLH is refused;
+          ;w15,#HLA1,120,c1,@; from WCB 1: ;w15,#HLH;   WCB 2's line: the fan comes on, the
+          from WCB 2: ;w15,#HLF1,1^;w15,#HLU            lift homes and rises
+    LC5   once up, and at least 10 s after the fan      the fan goes dark and the lift
+          came on, from WCB 1: ;w15,#HLS; from          stops; WCB 2's line is refused
           WCB 2: ;w15,#HLF1,1^;w15,#HLU
     LC6   from WCB 2: ;w15,#HLA2,120,c2,@               @V,c2,0 (WCB 1's stop)
           ;w15,#HLQDq2,@, ;w15,#HLA2,120,c3,@           @V,c3,1
-          from WCB 1: ;w15,#HLF0; from WCB 2:           the fan goes off; ;w15,#HLF1,2 refused
+          from WCB 1: ;w15,#HLF0; from WCB 2:           the fan is already off (LC5's stop
+          ;w15,#HLF1,2                                  cut it); #HLF1,2 is refused
     LC7   from WCB 2: ;w15,#HLD^;w15,#HLA2,0,c4,@       @V,c4,0; at the bottom,
           then, at the bottom, ;w15,#HLA2,0,c5,@        @V,c5,1
     LC8   from WCB 2: ;w15,#HLA2,120,c6,@, then         @V,c6,0; after the reboot hw=2;
           ;w15,#HLR, ;w15,#HLI, ;w15,#HLA3,120,c7,@;   @V,c7,1; WCB 1's #HLD runs;
           from WCB 1: ;w15,#HLD; from WCB 2: ;w15,#HLU  WCB 2's #HLU is refused
-    LC8b  from WCB 2: ;w15,#HLQDq9,@, ;w15,#HLA4,120,   @V,c8,1; once the lift is back on the
-          c8,@, ;w15,#HLZX1; then ;w15,#HLF1,4          mesh, #HLF1,4 is refused
-    LC9   from WCB 2: ;w15,#HLAG0, then ;w15,#HLI       guard=0
+    LC8b  with profile 1 stored: from WCB 2:            @V,c8,1; the lift leaves the mesh;
+          ;w15,#HLQDq9,@, ;w15,#HLA4,120,c8,@,          once #HLI answers again, #HLF1,4 is
+          ;w15,#HLZX1; then from a laptop on that       refused and the fan stays off
+          network: curl -X POST
+          http://hololifter.local/api/done; wait for
+          ;w15,#HLI to answer; then from WCB 2:
+          ;w15,#HLF1,4
+    LC9   from WCB 2: ;w15,#HLAG0, then ;w15,#HLI;      guard=0; the panel is closed and
+          then close and unlock the panel               unlocked again
 
 The `@V` answers use the `@` command character. If no `@V` ever arrives,
 send each ask without `,@` and read the variable from the WCB (?VAR,GET)
