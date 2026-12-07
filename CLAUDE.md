@@ -101,12 +101,13 @@ Red and black are motor power, not encoder power. Wrong wiring destroys parts.
 - Emergency stop (`stop` / `#HLS`) halts the motor at once (no ramp), is
   handled ahead of any queued command, and also cuts the holofan's power.
   It never clears an ERROR: only `clear` / `#HLX` does.
-- The guard (1.1.0, off until `#HLAG<node>`): with it on, only the guard node,
-  while a permission is live, starts an upward move (`#HLU`, `#HLH`, an upward
-  `#HLG`) or powers the fan (`#HLF1,<n>`); a bare `#HLF1` is refused. Stops,
-  downs and cuts (`#HLS`, `#HLD`, `#HLF0`) always act, and the USB console is
-  never checked. A permission ends on any stop, down, cut, ERROR, expiry,
-  guard change, maintenance or reboot.
+- The guard (1.1.0, off until `#HLAG<node>`): with it on, only the guard node
+  starts an upward move (`#HLU`, `#HLH`, an upward `#HLG`), while a permission
+  is live, or powers the fan (`#HLF1,<n>`, n at or below `hw` and above the
+  number the last stop, down or cut retired); a bare `#HLF1` from a WCB is
+  refused. Stops, downs and cuts (`#HLS`, `#HLD`, `#HLF0`) always act, and the
+  USB console is never checked. A permission ends on any stop, down, cut,
+  ERROR, expiry, guard change, maintenance, rejoin or reboot.
 - Every move is watched for a stall and ends in ERROR after
   MOVEMENT_TIMEOUT_MS at the latest.
 - Maintenance mode disables the motor driver; limits, e-stop and the USB

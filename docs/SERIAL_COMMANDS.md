@@ -85,6 +85,10 @@ Motion (silent):
                     driver not found" cannot be cleared: fix the wiring and
                     restart.
 
+With the guard on (1.1.0, "Permission to rise" below), #HLU, #HLH and an
+upward #HLG from a WCB run only from the guard node while it holds a
+permission; #HLD, #HLS and #HLX always run.
+
 New in 1.0.2, and not yet tried on a lift (docs/TESTING_PLAN.md, section 5):
 a repeated #HLU during homing, the ignored #HLS retry, #HLS leaving an ERROR
 in place, the 30 s limit on every move (counted from the move command;
@@ -123,7 +127,9 @@ Configuration (silent; speed and margin auto-save):
 
 Holofan power (silent):
 
-    #HLF1 / #HLF0   holofan relay on / off
+    #HLF1 / #HLF0   holofan relay on / off (with the guard on, 1.1.0, a bare
+                    #HLF1 from a WCB is refused: the guard node turns the fan
+                    on with #HLF1,<n>, "Permission to rise" below)
 
 Queries (reply):
 
@@ -243,14 +249,17 @@ answer, as with every malformed action.
 Each grant and close-ask answers the asking WCB, as #HLQD does: `<c>V,<var>,<d>`
 as an ensured unicast, printed on the console, never silenced by #HLZP0.
 
-    d = 1   grant: given (permission n is now live). Close-ask: the lift is
+    d = 1   grant: given (permission n is now live; the live number given
+            again runs s seconds from then). Close-ask: the lift is
             down on its lower switch and no permission is live after this
             close-ask has ended any numbered at or below its own n
-    d = 0   grant: n is at or below the last number the lift has closed or
-            has seen (it will not rise on it), or older than the live
+    d = 0   grant: n is at or below the rise floor, or older than the live
             permission, or a stop from another WCB is waiting to be
             cleared, or the lift is in ERROR, or the lift could not save
-            the number. Close-ask: anything else
+            the number (the refusal itself ends nothing). Close-ask:
+            anything else. The rise floor is the highest number the lift
+            had seen at its last stop, down, cut or other end (below), or
+            at boot, raised by a later close-ask to its n
     d = 2   the guard is off, or the sender is not the guard node;
             nothing changed
 
