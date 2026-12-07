@@ -423,6 +423,47 @@ void test_after_the_clear_down_runs_onto_the_switch_and_up_homes_first() {
   TEST_ASSERT_TRUE(homeBeforeManual(+1, homed));
 }
 
+// ---- A homed #HLU that runs onto the upper switch (1.1.0) --------------------
+// Raises from a drifted position met the upper switch 46-71 counts below where
+// homing found it (6-31 short of the soft limit), and the descent after each
+// counted the same as homing's travel. The switch is a reference too: there
+// the position becomes HOME_OFFSET_COUNTS + travel again.
+
+static const int32_t TOP = SWITCH_POS + TRAVEL;   // where homing found the upper switch
+
+void test_raise_onto_the_upper_switch_reanchors() {
+  const int32_t tol = driftTolerance(TRAVEL);
+  TEST_ASSERT_TRUE(reanchorAtUpperSwitch(true, TOP - 48, TOP, tol));   // the drifted raises
+  TEST_ASSERT_TRUE(reanchorAtUpperSwitch(true, TOP - 71, TOP, tol));
+  TEST_ASSERT_TRUE(reanchorAtUpperSwitch(true, TOP, TOP, tol));
+  TEST_ASSERT_TRUE(reanchorAtUpperSwitch(true, TOP - tol, TOP, tol));
+  TEST_ASSERT_TRUE(reanchorAtUpperSwitch(true, TOP + 10, TOP, tol));
+}
+
+// Pressed far below where homing found it: a broken or unplugged upper wire
+// reads pressed anywhere. The position is kept.
+void test_upper_switch_pressed_far_below_keeps_the_position() {
+  const int32_t tol = driftTolerance(TRAVEL);
+  TEST_ASSERT_FALSE(reanchorAtUpperSwitch(true, TOP - tol - 1, TOP, tol));
+  TEST_ASSERT_FALSE(reanchorAtUpperSwitch(true, 1500, TOP, tol));
+}
+
+void test_an_up_that_starts_on_the_switch_keeps_the_position() {
+  const int32_t tol = driftTolerance(TRAVEL);
+  TEST_ASSERT_FALSE(reanchorAtUpperSwitch(false, TOP - 48, TOP, tol));
+  TEST_ASSERT_FALSE(reanchorAtUpperSwitch(false, TOP, TOP, tol));
+}
+
+// A descent that counts homing's travel from the switch: re-anchored, it lands
+// at home; without, it inherits the raise's shortfall (past 1.0.3's 40).
+void test_reanchored_descent_lands_at_home() {
+  const int32_t tol = driftTolerance(TRAVEL), counted = TRAVEL - 3, raisedTo = TOP - 48;
+  const int32_t top = reanchorAtUpperSwitch(true, raisedTo, TOP, tol) ? TOP : raisedTo;
+  TEST_ASSERT_EQUAL_INT32(SWITCH_POS + 3, top - counted);
+  TEST_ASSERT_TRUE(lowerSwitchMissed(raisedTo - counted, SWITCH_POS, LOWER_SWITCH_OVERRUN_COUNTS));
+  TEST_ASSERT_FALSE(lowerSwitchMissed(raisedTo - counted, SWITCH_POS, tol));
+}
+
 // A lower switch that never triggers (its signal shorted to GND reads "not
 // triggered"): the guard stops the move just past the overrun.
 void test_lower_switch_missed_only_past_the_overrun() {
@@ -512,6 +553,10 @@ int main(int, char**) {
   RUN_TEST(test_clearing_a_missed_lower_switch_drops_homing);
   RUN_TEST(test_clearing_any_other_error_keeps_homing);
   RUN_TEST(test_after_the_clear_down_runs_onto_the_switch_and_up_homes_first);
+  RUN_TEST(test_raise_onto_the_upper_switch_reanchors);
+  RUN_TEST(test_upper_switch_pressed_far_below_keeps_the_position);
+  RUN_TEST(test_an_up_that_starts_on_the_switch_keeps_the_position);
+  RUN_TEST(test_reanchored_descent_lands_at_home);
   RUN_TEST(test_relative_move_clamped_to_soft_limit_ahead);
   RUN_TEST(test_relative_move_never_goes_the_other_way);
   return UNITY_END();

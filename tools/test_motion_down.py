@@ -172,6 +172,40 @@ class ClearAfterAMissedSwitchDropsHoming(unittest.TestCase):
             self.assertRegex(body, stmt)
 
 
+class RaiseReanchorsAtTheUpperSwitch(unittest.TestCase):
+    """1.1.0: a homed #HLU that runs onto the upper switch sets the position to
+    HOME_OFFSET_COUNTS + the homed travel there (where homing found that switch)."""
+
+    @classmethod
+    def setUpClass(cls):
+        with open(SRC, encoding="utf-8") as f:
+            cls.code = strip_comments(f.read())
+        cls.up = function_body(cls.code, "MotionController::handleManualUp") or ""
+        cls.top = braced_block(cls.up, cls.up.find("upperLimit.isTriggered()"))
+
+    def test_a_homed_raise_reanchors_before_going_idle(self):
+        self.assertRegex(self.top, r"if\s*\(\s*homed\s*\)")
+        m = re.search(r"motionprofile::reanchorAtUpperSwitch\(\s*switchSeenOpen\s*,\s*\w+\s*,\s*(\w+)\s*,"
+                      r"\s*motionprofile::driftTolerance\(\s*homedTravel\s*\)\s*\)\s*\)\s*\{", self.top)
+        self.assertIsNotNone(m, "the stop on the upper switch must ask reanchorAtUpperSwitch()")
+        self.assertRegex(self.top, r"\b%s\s*=\s*HOME_OFFSET_COUNTS\s*\+\s*homedTravel\s*;" % m.group(1))
+        branch = braced_block(self.top, m.start())
+        self.assertRegex(branch, r"ENCODER_WRITE\(\s*encoder\s*,\s*%s\s*\)" % m.group(1))
+        self.assertIn("Console.printf(", branch)
+        self.assertIn("homingBackoffUnfinished = false", branch)
+        self.assertLess(self.top.find("reanchorAtUpperSwitch("), self.top.find("setState(IDLE)"))
+
+    def test_switch_seen_open_only_once_past_the_upper_check(self):
+        seen = self.up.find("switchSeenOpen = true")
+        self.assertNotEqual(-1, seen)
+        self.assertNotIn("switchSeenOpen = true", self.top)
+        self.assertGreater(seen, self.up.find("upperLimit.isTriggered()"))
+        self.assertLess(seen, self.up.find("setMotorSpeed("))
+
+    def test_only_manual_up_reanchors(self):
+        self.assertEqual(1, self.code.count("reanchorAtUpperSwitch("), "gotos and homing do not re-anchor")
+
+
 class RelativeMovesNeverGoTheOtherWay(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

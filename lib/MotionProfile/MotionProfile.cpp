@@ -47,6 +47,10 @@ bool rezeroAtLowerSwitch(bool ranOnto, int32_t position, int32_t switchPos, int3
   return ranOnto && position <= switchPos + tolerance;
 }
 
+bool reanchorAtUpperSwitch(bool ranOnto, int32_t position, int32_t switchPos, int32_t tolerance) {
+  return ranOnto && position >= switchPos - tolerance;
+}
+
 bool homedAfterClear(bool homed, bool lowerSwitchMissedError) {
   return homed && !lowerSwitchMissedError;
 }

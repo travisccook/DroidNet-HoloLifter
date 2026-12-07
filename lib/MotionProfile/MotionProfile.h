@@ -52,6 +52,13 @@ int32_t driftTolerance(int32_t travel);
 // Any landing below switchPos counts: lowerSwitchMissed has let it land.
 bool rezeroAtLowerSwitch(bool ranOnto, int32_t position, int32_t switchPos, int32_t tolerance);
 
+// A homed #HLU has just stopped on the upper switch: whether to set the
+// position to switchPos (where homing found that switch: HOME_OFFSET_COUNTS +
+// travel), so the descent after it counts from a known point. Only when the
+// move ran onto the switch, and the switch is not pressed more than tolerance
+// below switchPos (a broken upper wire reads pressed anywhere).
+bool reanchorAtUpperSwitch(bool ranOnto, int32_t position, int32_t switchPos, int32_t tolerance);
+
 // Whether the lift stays homed when #HLX clears an ERROR. Not after a homed
 // #HLD missed its lower switch (lowerSwitchMissed): the position, or the
 // switch, cannot be trusted, and a lift stopped past the overrun line would

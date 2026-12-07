@@ -808,11 +808,29 @@ void MotionController::handleManualUp() {
     if (upperLimit.isTriggered()) {
         motor.stop();  // Stop motor (298:1 gearing provides natural holding resistance)
         currentSpeed = 0;
-        // (No calibration here: homed is only ever set by the homing sequence)
+        // homed is only ever set by the homing sequence. A homed lift that ran
+        // onto the switch takes it as the position reference again (1.1.0): up
+        // moves count fewer counts than down moves, so a raise meets the switch
+        // below where homing found it, and the descent after it counts the
+        // homed travel from there
+        if (homed) {
+            int32_t pos = ENCODER_READ(encoder);
+            int32_t top = HOME_OFFSET_COUNTS + homedTravel;
+            if (motionprofile::reanchorAtUpperSwitch(switchSeenOpen, pos, top,
+                                                     motionprofile::driftTolerance(homedTravel))) {
+                ENCODER_WRITE(encoder, top);
+                homingBackoffUnfinished = false;  // homed: already false; a re-anchor drops it anyway
+                Console.printf("Upper switch: position %ld re-anchored to %ld\n", (long)pos, (long)top);
+            } else if (switchSeenOpen) {
+                Console.printf("Upper switch pressed at %ld, over %ld below %ld: position kept - check upper switch\n",
+                               (long)pos, (long)motionprofile::driftTolerance(homedTravel), (long)top);
+            }
+        }
         setState(IDLE);
         DEBUG_PRINTLN(F("Upper limit reached"));
         return;
     }
+    switchSeenOpen = true;  // the upper switch reads open on this pass
 
     // Check software limits (direction = +1 for UP)
     if (checkSoftLimits(1)) {  // only once homed
@@ -858,10 +876,10 @@ void MotionController::handleManualDown() {
         motor.stop();  // Stop motor (298:1 gearing provides natural holding resistance)
         currentSpeed = 0;
 
+        int32_t pos = ENCODER_READ(encoder);
         // Not homed: zero the position at the switch (homing's reference)
         // but stay un-homed; only the full homing sequence measures the
         // travel and sets the upper soft limit
-        int32_t pos = ENCODER_READ(encoder);
         if (!homed) {
             // Any encoder re-zero must also clear homingBackoffUnfinished (its
             // start is in the old frame); here an unfinished back-off means the
