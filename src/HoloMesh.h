@@ -27,5 +27,10 @@ void holoMeshBench(const char* line);
 // node, with the guard on, also sets the foreign stop. 0 = the lift itself
 // (console, maintenance, rejoin).
 void holoGuardEnd(uint8_t sender = 0);
+// Console "guard [<node>|off]": nullptr prints the state; off or 0-20 dispatches
+// #HLAG<n> as the lift itself, then prints it; anything else is a usage error.
+void holoGuardConsole(const char* arg);
+// A console move while the guard is on is not checked: say so (the one text).
+void holoGuardConsoleMove();
 
 #endif

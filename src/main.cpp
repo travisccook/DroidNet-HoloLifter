@@ -207,10 +207,13 @@ void processCommand() {
             int32_t target;
             if (!cmdParser.getArgIntStrict(0, target)) {
                 cmdParser.sendError("Usage: pos [position]  (a whole number)");
-            } else if (motion.gotoPosition(target)) {
-                cmdParser.sendOK("Moving to target position");
             } else {
-                cmdParser.sendError(motion.getErrorMessage());
+                holoGuardConsoleMove();
+                if (motion.gotoPosition(target)) {
+                    cmdParser.sendOK("Moving to target position");
+                } else {
+                    cmdParser.sendError(motion.getErrorMessage());
+                }
             }
         } else {
             // No argument - just report current position
@@ -231,6 +234,7 @@ void processCommand() {
     // ===== Movement Commands =====
 
     else if (strcmp(cmd, "home") == 0) {
+        holoGuardConsoleMove();
         if (motion.home()) {
             cmdParser.sendOK("Homing sequence started");
         } else {
@@ -239,6 +243,7 @@ void processCommand() {
     }
 
     else if (strcmp(cmd, "up") == 0) {
+        holoGuardConsoleMove();
         int32_t distance = 0;
         // A bad distance must not fall back to a continuous move
         if (cmdParser.getArgCount() > 0 && (!cmdParser.getArgIntStrict(0, distance) || distance <= 0)) {
@@ -253,6 +258,7 @@ void processCommand() {
     }
 
     else if (strcmp(cmd, "down") == 0) {
+        holoGuardEnd();
         int32_t distance = 0;
         if (cmdParser.getArgCount() > 0 && (!cmdParser.getArgIntStrict(0, distance) || distance <= 0)) {
             cmdParser.sendError("Usage: down [counts]  (counts: a whole number above 0)");
@@ -266,6 +272,7 @@ void processCommand() {
     }
 
     else if (strcmp(cmd, "stop") == 0) {
+        holoGuardEnd();
         motion.stop();
         cmdParser.sendOK("Emergency stop");
     }
@@ -279,6 +286,7 @@ void processCommand() {
     }
 
     else if (strcmp(cmd, "goto") == 0) {
+        holoGuardConsoleMove();
         int32_t target;
         if (cmdParser.getArgIntStrict(0, target)) {
             if (motion.gotoPosition(target)) {
@@ -326,9 +334,11 @@ void processCommand() {
         if (cmdParser.getArgCount() > 0) {
             const char* arg = cmdParser.getArg(0);
             if (strcmp(arg, "on") == 0) {
+                holoGuardConsoleMove();
                 setHolofanPower(true);
                 cmdParser.sendOK("Relay ON (holofan powered)");
             } else if (strcmp(arg, "off") == 0) {
+                holoGuardEnd();
                 setHolofanPower(false);
                 cmdParser.sendOK("Relay OFF (holofan off)");
             } else {
@@ -346,9 +356,11 @@ void processCommand() {
         if (cmdParser.getArgCount() > 0) {
             const char* arg = cmdParser.getArg(0);
             if (strcmp(arg, "on") == 0) {
+                holoGuardConsoleMove();
                 setHolofanPower(true);
                 cmdParser.sendOK("Holofan powered ON");
             } else if (strcmp(arg, "off") == 0) {
+                holoGuardEnd();
                 setHolofanPower(false);
                 cmdParser.sendOK("Holofan powered OFF");
             } else {
@@ -359,6 +371,12 @@ void processCommand() {
             Console.print(F("holofan="));
             Console.println(digitalRead(RELAY_PIN) == HOLOFAN_ON ? F("ON") : F("OFF"));
         }
+    }
+
+    // ===== Lift Guard =====
+
+    else if (strcmp(cmd, "guard") == 0) {
+        holoGuardConsole(cmdParser.getArgCount() > 0 ? cmdParser.getArg(0) : nullptr);
     }
 
     // ===== Droid Bus Bench Command (USB) =====
@@ -479,6 +497,7 @@ void printHelp() {
     Console.println(F("Holofan Control:"));
     Console.println(F("  relay <on|off>    - Control relay (holofan power)"));
     Console.println(F("  holofan <on|off>  - Power holofan (alias for relay)"));
+    Console.println(F("  guard [<node>|off] - Lift guard: show, set its node, or turn off"));
     Console.println(F("  hl <#HLxxx>       - Run a mesh #HL command locally (e.g. hl #HLQ)"));
     Console.println(F("                      text after '=' keeps its case and spaces"));
     Console.println();

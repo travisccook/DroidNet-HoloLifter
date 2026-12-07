@@ -67,9 +67,25 @@ def between(text, start, stops):
     return text[i:min(ends)] if ends else text[i:]
 
 
+def branch_body(text, word, sub=None):
+    """The block after `strcmp(cmd, "<word>") == 0` (and, with `sub`, the inner
+    `strcmp(arg, "<sub>") == 0` block); "" if there is none."""
+    m = re.search(r'strcmp\(\s*cmd\s*,\s*"%s"\s*\)\s*==\s*0\s*\)' % re.escape(word), text)
+    if not m:
+        return ""
+    body, _ = braced(text, m.end())
+    if sub is None:
+        return body
+    m = re.search(r'strcmp\(\s*arg\s*,\s*"%s"\s*\)\s*==\s*0\s*\)' % re.escape(sub), body)
+    if not m:
+        return ""
+    return braced(body, m.end())[0]
+
+
 class HoloMeshGuard(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        cls.main = read("main.cpp")
         cls.code = read("HoloMesh.cpp")
         cls.dispatch = function_body(cls.code, "dispatch") or ""
 
@@ -132,8 +148,38 @@ class HoloMeshGuard(unittest.TestCase):
         self.assertGreater(self.dispatch.find("setHolofanPower(true)", fan), fan)
 
     def test_console_lines_print_the_note(self):
-        self.assertIn("wouldGate(", self.dispatch)
-        self.assertIn('"[guard] console move, not checked"', self.dispatch)
+        gate = self.dispatch.find("wouldGate(")
+        self.assertGreaterEqual(gate, 0)
+        self.assertGreater(self.dispatch.find("holoGuardConsoleMove(", gate), gate)
+        self.assertNotIn("console move, not checked", self.dispatch)
+        move = function_body(self.code, "holoGuardConsoleMove") or ""
+        self.assertIn('"[guard] console move, not checked"', move)
+        self.assertEqual(self.code.count("console move, not checked"), 1, "the note has one text, one site")
+
+    def test_console_ends(self):
+        for word, sub in (("stop", None), ("down", None), ("relay", "off"), ("holofan", "off")):
+            body = branch_body(self.main, word, sub)
+            self.assertIn("holoGuardEnd(", body, "%s %s does not end the permission" % (word, sub or ""))
+
+    def test_console_moves_print_the_note(self):
+        for word, sub in (("up", None), ("home", None), ("goto", None), ("relay", "on"), ("holofan", "on")):
+            body = branch_body(self.main, word, sub)
+            self.assertIn("holoGuardConsoleMove(", body, "%s %s does not print the note" % (word, sub or ""))
+        pos = branch_body(self.main, "pos", None)
+        report_at = pos.find("position=")
+        self.assertGreater(report_at, 0)
+        self.assertIn("holoGuardConsoleMove(", pos[:report_at])
+        report = pos[report_at:]
+        self.assertNotIn("holoGuardConsoleMove(", report)
+
+    def test_console_guard_word(self):
+        self.assertIn("holoGuardConsole(", branch_body(self.main, "guard", None))
+        self.assertIn("guard [<node>|off]", self.main)
+        console = function_body(self.code, "holoGuardConsole") or ""
+        self.assertRegex(console, r'"#HLAG')
+        self.assertIn("dispatch(LOCAL_SENDER", console)
+        self.assertIn("guard=%u hw=%", console)
+        self.assertIn("ERROR Usage: guard [<1-20>|off]", console)
 
     def test_radio_stop_records_every_sender(self):
         peek = function_body(self.code, "onPeek") or ""

@@ -267,7 +267,7 @@ static bool dispatch(uint8_t sender, char* raw) {
     return true;
   }
   if (r.action == lift::GuardAction::RUN_END_ONLY) return true;   // a mesh #HLD while lowering: ended, not run again
-  if (sender == LOCAL_SENDER && s_guard.wouldGate(line, st)) Console.println(F("[guard] console move, not checked"));
+  if (sender == LOCAL_SENDER && s_guard.wouldGate(line, st)) holoGuardConsoleMove();
   lift::LiftCmd lc;
   lift::GuardLine gl;
   lift::DownQuery dq;
@@ -345,6 +345,34 @@ static bool s_purgeMoves = false;   // a mesh #HLS fired: discard moves queued b
 static uint32_t s_purgeFrom = 0;    // their senders, ended again after the purge (loop task only)
 
 void holoGuardEnd(uint8_t sender) { s_guard.endFrom(sender, millis()); }
+
+void holoGuardConsoleMove() {
+  if (s_guard.guardNode() != 0) Console.println(F("[guard] console move, not checked"));
+}
+
+// "guard [<node>|off]": a node 0 to 20 or "off" is #HLAG from the lift itself;
+// the state is printed after it, and alone without an argument.
+void holoGuardConsole(const char* arg) {
+  if (arg != nullptr) {
+    char line[12];
+    bool ok = false;
+    if (strcmp(arg, "off") == 0 || strcmp(arg, "0") == 0) {
+      strcpy(line, "#HLAG0");
+      ok = true;
+    } else if (arg[0] >= '1' && arg[0] <= '9' && strlen(arg) <= 2 && (arg[1] == '\0' || (arg[1] >= '0' && arg[1] <= '9')) &&
+               atoi(arg) <= 20) {
+      snprintf(line, sizeof(line), "#HLAG%s", arg);
+      ok = true;
+    }
+    if (!ok) {
+      Console.println(F("ERROR Usage: guard [<1-20>|off]"));
+      return;
+    }
+    dispatch(LOCAL_SENDER, line);
+  }
+  Console.printf("guard=%u hw=%lu perm=%lu\n", (unsigned)s_guard.guardNode(), (unsigned long)s_guard.hw(),
+                 (unsigned long)s_guard.permN(millis()));
+}
 
 // The early #HLS lines' ends: one per sender in `mask` (a node other than the
 // guard node sets the foreign stop), then one from the lift (an empty mask still ends).
