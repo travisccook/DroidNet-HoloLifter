@@ -423,6 +423,38 @@
       ]
     },
     {
+      "name": "ERROR every pass",
+      "source": "design 5.3 and 8.9, the lift in ERROR ends the permission on every pass: nothing is granted, and a fan-on is refused even after a close-ask answered 1 on the lower switch, until #HLX clears the ERROR",
+      "firmware": "1.1.0",
+      "guard": 2,
+      "hw": 120,
+      "steps": [
+        {"at": 0, "from": 2, "line": "#HLQDer0,@", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "run", "answer": "@V,er0,1", "refused": null}},
+        {"at": 100, "from": 2, "line": "#HLA121,10,er1,@", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "answer", "answer": "@V,er1,1", "refused": null}},
+        {"at": 200, "from": 2, "line": "#HLF1,121", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "run", "answer": null, "refused": null}},
+        {"at": 300, "from": 2, "line": "#HLU", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": true}, "expect": {"do": "run", "answer": null, "refused": null}},
+        {"at": 400, "tick": true, "lift": {"state": "ERROR", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}},
+        {"check": {"permN": 0, "riseFloor": 121, "fanFloor": 121}},
+        {"at": 500, "from": 2, "line": "#HLF1,121", "lift": {"state": "ERROR", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "refuse", "answer": null, "refused": "#HL:REFUSED #HLF1,121 node=2"}},
+        {"at": 600, "from": 2, "line": "#HLA122,10,er2,@", "lift": {"state": "ERROR", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "answer", "answer": "@V,er2,0", "refused": null}},
+        {"check": {"hw": 121, "permN": 0}},
+        {"at": 700, "from": 2, "line": "#HLA122,0,er3,@", "lift": {"state": "ERROR", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "answer", "answer": "@V,er3,1", "refused": null}},
+        {"check": {"hw": 122, "riseFloor": 122, "fanFloor": 121}},
+        {"at": 800, "from": 2, "line": "#HLF1,122", "lift": {"state": "ERROR", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "refuse", "answer": null, "refused": "#HL:REFUSED #HLF1,122 node=2"}},
+        {"check": {"fanFloor": 122}},
+        {"at": 900, "from": 2, "line": "#HLA123,0,er4,@", "lift": {"state": "ERROR", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "answer", "answer": "@V,er4,1", "refused": null}},
+        {"at": 1000, "tick": true, "lift": {"state": "ERROR", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}},
+        {"check": {"riseFloor": 123, "fanFloor": 123}},
+        {"at": 1100, "from": 2, "line": "#HLF1,123", "lift": {"state": "ERROR", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "refuse", "answer": null, "refused": "#HL:REFUSED #HLF1,123 node=2"}},
+        {"at": 1200, "from": 2, "line": "#HLU", "lift": {"state": "ERROR", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "refuse", "answer": null, "refused": "#HL:REFUSED #HLU node=2"}},
+        {"at": 1300, "from": 2, "line": "#HLX", "lift": {"state": "ERROR", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "run", "answer": null, "refused": null}},
+        {"at": 1400, "from": 2, "line": "#HLF1,123", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "refuse", "answer": null, "refused": "#HL:REFUSED #HLF1,123 node=2"}},
+        {"at": 1500, "from": 2, "line": "#HLA124,0,er5,@", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "answer", "answer": "@V,er5,1", "refused": null}},
+        {"at": 1600, "from": 2, "line": "#HLF1,124", "lift": {"state": "IDLE", "pos": -13, "homed": true, "upper": false, "lower": true, "fan": false}, "expect": {"do": "run", "answer": null, "refused": null}},
+        {"check": {"hw": 124, "riseFloor": 124, "fanFloor": 123, "permN": 0}}
+      ]
+    },
+    {
       "name": "guard change",
       "source": "design 5.1 and 5.3, a change of the guard node",
       "firmware": "1.1.0",

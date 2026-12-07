@@ -31,7 +31,7 @@ STEP_KEYS = {   # each step kind's key, and the step's keys
     "end": {"at", "end", "from"},
 }
 REQUIRED = ["DC F1", "RC B1", "R1-radio B1", "R1-radio B2", "R1-build B1", "R2-radio I1", "fence poll", "AR B1",
-            "AR I1", "AR I2", "AO I1", "AO I2", "RW-radio I2", "5.11 on the droid"]
+            "AR I1", "AR I2", "AO I1", "AO I2", "RW-radio I2", "5.11 on the droid", "ERROR every pass"]
 IPV4 = re.compile(r"(?<![\d.])\d{1,3}(?:\.\d{1,3}){3}(?![\d.])")
 U32_MAX = 4294967295
 

@@ -324,8 +324,35 @@ static const CaseStep CASE_21_STEPS[] = {
   {StepKind::LINE, 300, 2, "#HLU", {lift::State::IDLE, -13, true, false, true, false}, "refuse", nullptr, "#HL:REFUSED #HLU node=2", true, {-1, -1, -1, -1, -1, -1}},
 };
 
-// guard change
+// ERROR every pass
 static const CaseStep CASE_22_STEPS[] = {
+  {StepKind::LINE, 0, 2, "#HLQDer0,@", {lift::State::IDLE, -13, true, false, true, false}, "run", "@V,er0,1", nullptr, true, {-1, -1, -1, -1, -1, -1}},
+  {StepKind::LINE, 100, 2, "#HLA121,10,er1,@", {lift::State::IDLE, -13, true, false, true, false}, "answer", "@V,er1,1", nullptr, true, {-1, -1, -1, -1, -1, -1}},
+  {StepKind::LINE, 200, 2, "#HLF1,121", {lift::State::IDLE, -13, true, false, true, false}, "run", nullptr, nullptr, true, {-1, -1, -1, -1, -1, -1}},
+  {StepKind::LINE, 300, 2, "#HLU", {lift::State::IDLE, -13, true, false, true, true}, "run", nullptr, nullptr, true, {-1, -1, -1, -1, -1, -1}},
+  {StepKind::TICK, 400, 0, nullptr, {lift::State::ERROR, -13, true, false, true, false}, nullptr, nullptr, nullptr, true, {-1, -1, -1, -1, -1, -1}},
+  {StepKind::CHECK, 400, 0, nullptr, {lift::State::IDLE, 0, false, false, false, false}, nullptr, nullptr, nullptr, true, {-1, -1, 121, 121, 0, -1}},
+  {StepKind::LINE, 500, 2, "#HLF1,121", {lift::State::ERROR, -13, true, false, true, false}, "refuse", nullptr, "#HL:REFUSED #HLF1,121 node=2", true, {-1, -1, -1, -1, -1, -1}},
+  {StepKind::LINE, 600, 2, "#HLA122,10,er2,@", {lift::State::ERROR, -13, true, false, true, false}, "answer", "@V,er2,0", nullptr, true, {-1, -1, -1, -1, -1, -1}},
+  {StepKind::CHECK, 600, 0, nullptr, {lift::State::IDLE, 0, false, false, false, false}, nullptr, nullptr, nullptr, true, {-1, 121, -1, -1, 0, -1}},
+  {StepKind::LINE, 700, 2, "#HLA122,0,er3,@", {lift::State::ERROR, -13, true, false, true, false}, "answer", "@V,er3,1", nullptr, true, {-1, -1, -1, -1, -1, -1}},
+  {StepKind::CHECK, 700, 0, nullptr, {lift::State::IDLE, 0, false, false, false, false}, nullptr, nullptr, nullptr, true, {-1, 122, 122, 121, -1, -1}},
+  {StepKind::LINE, 800, 2, "#HLF1,122", {lift::State::ERROR, -13, true, false, true, false}, "refuse", nullptr, "#HL:REFUSED #HLF1,122 node=2", true, {-1, -1, -1, -1, -1, -1}},
+  {StepKind::CHECK, 800, 0, nullptr, {lift::State::IDLE, 0, false, false, false, false}, nullptr, nullptr, nullptr, true, {-1, -1, -1, 122, -1, -1}},
+  {StepKind::LINE, 900, 2, "#HLA123,0,er4,@", {lift::State::ERROR, -13, true, false, true, false}, "answer", "@V,er4,1", nullptr, true, {-1, -1, -1, -1, -1, -1}},
+  {StepKind::TICK, 1000, 0, nullptr, {lift::State::ERROR, -13, true, false, true, false}, nullptr, nullptr, nullptr, true, {-1, -1, -1, -1, -1, -1}},
+  {StepKind::CHECK, 1000, 0, nullptr, {lift::State::IDLE, 0, false, false, false, false}, nullptr, nullptr, nullptr, true, {-1, -1, 123, 123, -1, -1}},
+  {StepKind::LINE, 1100, 2, "#HLF1,123", {lift::State::ERROR, -13, true, false, true, false}, "refuse", nullptr, "#HL:REFUSED #HLF1,123 node=2", true, {-1, -1, -1, -1, -1, -1}},
+  {StepKind::LINE, 1200, 2, "#HLU", {lift::State::ERROR, -13, true, false, true, false}, "refuse", nullptr, "#HL:REFUSED #HLU node=2", true, {-1, -1, -1, -1, -1, -1}},
+  {StepKind::LINE, 1300, 2, "#HLX", {lift::State::ERROR, -13, true, false, true, false}, "run", nullptr, nullptr, true, {-1, -1, -1, -1, -1, -1}},
+  {StepKind::LINE, 1400, 2, "#HLF1,123", {lift::State::IDLE, -13, true, false, true, false}, "refuse", nullptr, "#HL:REFUSED #HLF1,123 node=2", true, {-1, -1, -1, -1, -1, -1}},
+  {StepKind::LINE, 1500, 2, "#HLA124,0,er5,@", {lift::State::IDLE, -13, true, false, true, false}, "answer", "@V,er5,1", nullptr, true, {-1, -1, -1, -1, -1, -1}},
+  {StepKind::LINE, 1600, 2, "#HLF1,124", {lift::State::IDLE, -13, true, false, true, false}, "run", nullptr, nullptr, true, {-1, -1, -1, -1, -1, -1}},
+  {StepKind::CHECK, 1600, 0, nullptr, {lift::State::IDLE, 0, false, false, false, false}, nullptr, nullptr, nullptr, true, {-1, 124, 124, 123, 0, -1}},
+};
+
+// guard change
+static const CaseStep CASE_23_STEPS[] = {
   {StepKind::LINE, 0, 2, "#HLA4,10,g1,@", {lift::State::IDLE, -13, true, false, true, false}, "answer", "@V,g1,1", nullptr, true, {-1, -1, -1, -1, -1, -1}},
   {StepKind::LINE, 100, 1, "#HLAG2", {lift::State::IDLE, -13, true, false, true, false}, "none", nullptr, nullptr, true, {-1, -1, -1, -1, -1, -1}},
   {StepKind::CHECK, 100, 0, nullptr, {lift::State::IDLE, 0, false, false, false, false}, nullptr, nullptr, nullptr, true, {2, -1, -1, -1, 4, -1}},
@@ -341,7 +368,7 @@ static const CaseStep CASE_22_STEPS[] = {
 };
 
 // console
-static const CaseStep CASE_23_STEPS[] = {
+static const CaseStep CASE_24_STEPS[] = {
   {StepKind::LINE, 0, 0, "#HLU", {lift::State::IDLE, -13, true, false, true, false}, "run", nullptr, nullptr, true, {-1, -1, -1, -1, -1, -1}},
   {StepKind::LINE, 100, 0, "#HLH", {lift::State::IDLE, -13, true, false, true, false}, "run", nullptr, nullptr, true, {-1, -1, -1, -1, -1, -1}},
   {StepKind::LINE, 200, 0, "#HLF1", {lift::State::IDLE, -13, true, false, true, false}, "run", nullptr, nullptr, true, {-1, -1, -1, -1, -1, -1}},
@@ -353,7 +380,7 @@ static const CaseStep CASE_23_STEPS[] = {
 };
 
 // foreign ask
-static const CaseStep CASE_24_STEPS[] = {
+static const CaseStep CASE_25_STEPS[] = {
   {StepKind::LINE, 0, 1, "#HLS", {lift::State::IDLE, -13, true, false, true, false}, "run", nullptr, nullptr, true, {-1, -1, -1, -1, -1, -1}},
   {StepKind::LINE, 100, 1, "#HLQDliftdown", {lift::State::IDLE, -13, true, false, true, false}, "run", ";V,liftdown,1", nullptr, true, {-1, -1, -1, -1, -1, -1}},
   {StepKind::LINE, 200, 2, "#HLA6,10,y1,@", {lift::State::IDLE, -13, true, false, true, false}, "answer", "@V,y1,0", nullptr, true, {-1, -1, -1, -1, -1, -1}},
@@ -363,7 +390,7 @@ static const CaseStep CASE_24_STEPS[] = {
 };
 
 // early stops
-static const CaseStep CASE_25_STEPS[] = {
+static const CaseStep CASE_26_STEPS[] = {
   {StepKind::LINE, 0, 2, "#HLA6,10,x1,@", {lift::State::IDLE, -13, true, false, true, false}, "answer", "@V,x1,1", nullptr, true, {-1, -1, -1, -1, -1, -1}},
   {StepKind::END, 100, 2, nullptr, {lift::State::IDLE, 0, false, false, false, false}, nullptr, nullptr, nullptr, true, {-1, -1, -1, -1, -1, -1}},
   {StepKind::CHECK, 100, 0, nullptr, {lift::State::IDLE, 0, false, false, false, false}, nullptr, nullptr, nullptr, true, {-1, -1, -1, -1, 0, 0}},
@@ -375,7 +402,7 @@ static const CaseStep CASE_25_STEPS[] = {
 };
 
 // fix 1
-static const CaseStep CASE_26_STEPS[] = {
+static const CaseStep CASE_27_STEPS[] = {
   {StepKind::LINE, 0, 5, "#HLQDd1,@", {lift::State::MOVING_DOWN, -10, true, false, true, false}, "run", "@V,d1,1", nullptr, true, {-1, -1, -1, -1, -1, -1}},
   {StepKind::LINE, 100, 5, "#HLQDd2,@", {lift::State::MOVING_DOWN, 800, true, false, false, false}, "run", "@V,d2,0", nullptr, true, {-1, -1, -1, -1, -1, -1}},
 };
@@ -403,10 +430,11 @@ static const GuardCase GUARD_CASES[] = {
   {"close-ask save fails", 2, 10, CASE_19_STEPS, sizeof(CASE_19_STEPS) / sizeof(CASE_19_STEPS[0])},
   {"expiry", 2, 0, CASE_20_STEPS, sizeof(CASE_20_STEPS) / sizeof(CASE_20_STEPS[0])},
   {"ERROR", 2, 0, CASE_21_STEPS, sizeof(CASE_21_STEPS) / sizeof(CASE_21_STEPS[0])},
-  {"guard change", 2, 3, CASE_22_STEPS, sizeof(CASE_22_STEPS) / sizeof(CASE_22_STEPS[0])},
-  {"console", 2, 5, CASE_23_STEPS, sizeof(CASE_23_STEPS) / sizeof(CASE_23_STEPS[0])},
-  {"foreign ask", 2, 5, CASE_24_STEPS, sizeof(CASE_24_STEPS) / sizeof(CASE_24_STEPS[0])},
-  {"early stops", 2, 5, CASE_25_STEPS, sizeof(CASE_25_STEPS) / sizeof(CASE_25_STEPS[0])},
-  {"fix 1", 0, 0, CASE_26_STEPS, sizeof(CASE_26_STEPS) / sizeof(CASE_26_STEPS[0])},
+  {"ERROR every pass", 2, 120, CASE_22_STEPS, sizeof(CASE_22_STEPS) / sizeof(CASE_22_STEPS[0])},
+  {"guard change", 2, 3, CASE_23_STEPS, sizeof(CASE_23_STEPS) / sizeof(CASE_23_STEPS[0])},
+  {"console", 2, 5, CASE_24_STEPS, sizeof(CASE_24_STEPS) / sizeof(CASE_24_STEPS[0])},
+  {"foreign ask", 2, 5, CASE_25_STEPS, sizeof(CASE_25_STEPS) / sizeof(CASE_25_STEPS[0])},
+  {"early stops", 2, 5, CASE_26_STEPS, sizeof(CASE_26_STEPS) / sizeof(CASE_26_STEPS[0])},
+  {"fix 1", 0, 0, CASE_27_STEPS, sizeof(CASE_27_STEPS) / sizeof(CASE_27_STEPS[0])},
 };
 static const size_t GUARD_CASE_COUNT = sizeof(GUARD_CASES) / sizeof(GUARD_CASES[0]);
