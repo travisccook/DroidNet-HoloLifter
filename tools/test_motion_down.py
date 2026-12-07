@@ -85,7 +85,8 @@ class ManualDownEndsOnTheSwitch(unittest.TestCase):
     def test_overrun_guard_stops_in_error_before_driving(self):
         m = re.search(r"if\s*\(\s*homed\s*&&\s*motionprofile::lowerSwitchMissed\(\s*ENCODER_READ\(encoder\)\s*,"
                       r"\s*HOME_OFFSET_COUNTS\s*,\s*motionprofile::driftTolerance\(\s*homedTravel\s*\)\s*\)"
-                      r"\s*&&\s*!\s*lowerLimit\.getRawState\(\)\s*\)\s*\{\s*enterErrorState\(",
+                      r"\s*&&\s*!\s*lowerLimit\.getRawState\(\)\s*\)\s*\{\s*(?:lowerSwitchFault\s*=\s*true\s*;\s*)?"
+                      r"enterErrorState\(",
                       self.down)
         # The raw pin too: a switch that is pressed but still debouncing (20 ms plus a loop pass) must not
         # count as missed; a signal shorted to GND never reads pressed, so it is still caught
@@ -136,6 +137,39 @@ class LandingRezeroes(unittest.TestCase):
         m = re.search(r"if\s*\(\s*newState\s*==\s*MANUAL_UP\s*\|\|\s*newState\s*==\s*MANUAL_DOWN\s*\)\s*\{"
                       r"\s*switchSeenOpen\s*=\s*false\s*;", self.set_state)
         self.assertIsNotNone(m, "setState() must clear switchSeenOpen when a manual move starts")
+
+
+class ClearAfterAMissedSwitchDropsHoming(unittest.TestCase):
+    """1.1.0: #HLX after "Lower switch did not trigger" drops homing, so the next #HLD
+    runs un-homed onto the switch and zeroes there (1.0.3 kept homing, and a lift
+    stopped past the overrun line re-entered the ERROR on every #HLD)."""
+
+    @classmethod
+    def setUpClass(cls):
+        with open(SRC, encoding="utf-8") as f:
+            cls.code = strip_comments(f.read())
+        cls.down = function_body(cls.code, "MotionController::handleManualDown") or ""
+        cls.clear = function_body(cls.code, "MotionController::clearError") or ""
+
+    def test_the_missed_switch_error_is_marked(self):
+        missed = self.down.find("lowerSwitchMissed(")
+        branch = braced_block(self.down, missed)
+        self.assertRegex(branch, r"lowerSwitchFault\s*=\s*true\s*;")
+        self.assertIn('enterErrorState("Lower switch did not trigger - check lower switch")', branch)
+        self.assertEqual(1, self.code.count("lowerSwitchFault = true"), "only that error is marked")
+
+    def test_clear_asks_homed_after_clear_and_drops_homing(self):
+        self.assertRegex(self.clear, r"motionprofile::homedAfterClear\(\s*homed\s*,\s*lowerSwitchFault\s*\)")
+        self.assertRegex(self.clear, r"lowerSwitchFault\s*=\s*false\s*;")
+        self.assertIn("dropHoming()", self.clear)
+        self.assertIn("Console.println(", self.clear, "the console says the lift is no longer homed")
+        # only inside the ERROR/STOPPED branch, after the motor-missing refusal
+        self.assertGreater(self.clear.find("homedAfterClear("), self.clear.find("motorMissing"))
+
+    def test_drop_homing_forgets_the_travel(self):
+        body = function_body(self.code, "MotionController::dropHoming") or ""
+        for stmt in (r"homed\s*=\s*false", r"homedTravel\s*=\s*0"):
+            self.assertRegex(body, stmt)
 
 
 class RelativeMovesNeverGoTheOtherWay(unittest.TestCase):

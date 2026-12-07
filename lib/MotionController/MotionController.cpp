@@ -35,7 +35,7 @@ MotionController::MotionController(MotorControl& motor, Encoder& encoder,
       upperLimitCalibrated(false), lowerLimitCalibrated(false),
       softLimitLower(0), softLimitUpper(10000), softLimitMargin(SOFT_LIMIT_MARGIN), homedTravel(0),
       switchSeenOpen(false),
-      motorMissing(false),
+      motorMissing(false), lowerSwitchFault(false),
       restStopMs(0), restPos(0), restUpper(false), restLower(false),
       lastPositionTime(0), lastPosition(0) {
 
@@ -309,10 +309,27 @@ bool MotionController::clearError() {
         motor.stop();  // Use stop() not brake() - allow platform to coast
         currentSpeed = 0;
         errorMessage[0] = '\0';  // Clear error message
+        // A homed #HLD that missed its lower switch: drop homing, or a lift
+        // stopped past the overrun line meets the check again on every #HLD
+        // and can never be lowered onto its switch (1.0.3 kept homing here)
+        bool keepHomed = motionprofile::homedAfterClear(homed, lowerSwitchFault);
+        lowerSwitchFault = false;
+        if (homed && !keepHomed) {
+            dropHoming();
+            Console.println(F("Not homed: down runs onto the lower switch and zeroes there; up, home and goto home first"));
+        }
         setState(IDLE);
         DEBUG_PRINTLN(F("Error cleared, returning to IDLE"));
     }
     return true;
+}
+
+void MotionController::dropHoming() {
+    // The soft limits stay as they are; nothing uses them until homing sets them again
+    homed = false;
+    homedTravel = 0;
+    upperLimitCalibrated = false;
+    lowerLimitCalibrated = false;
 }
 
 // ===== Status Queries =====
@@ -886,6 +903,7 @@ void MotionController::handleManualDown() {
     if (homed && motionprofile::lowerSwitchMissed(ENCODER_READ(encoder), HOME_OFFSET_COUNTS,
                                                   motionprofile::driftTolerance(homedTravel))
         && !lowerLimit.getRawState()) {
+        lowerSwitchFault = true;  // #HLX then drops homing (clearError)
         enterErrorState("Lower switch did not trigger - check lower switch");
         return;
     }

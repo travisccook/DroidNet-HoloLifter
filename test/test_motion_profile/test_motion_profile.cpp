@@ -395,6 +395,34 @@ void test_rezero_keeps_the_drift_to_one_trip() {
   TEST_ASSERT_TRUE(lowerSwitchMissed(SWITCH_POS - 4 * perTrip, SWITCH_POS, tol));
 }
 
+// ---- #HLX after "Lower switch did not trigger" (1.1.0) -----------------------
+// 1.0.3 kept homing through #HLX. A lift that had stopped in that ERROR just
+// short of its switch, already past the overrun line, re-entered it on every
+// later #HLD without moving: it could not be lowered onto its switch until a
+// reboot dropped homing. Clearing that ERROR now drops homing itself.
+
+void test_clearing_a_missed_lower_switch_drops_homing() {
+  TEST_ASSERT_FALSE(homedAfterClear(true, true));
+  TEST_ASSERT_FALSE(homedAfterClear(false, true));
+}
+
+void test_clearing_any_other_error_keeps_homing() {
+  TEST_ASSERT_TRUE(homedAfterClear(true, false));    // a stall, a timeout, ... (as in 1.0.3)
+  TEST_ASSERT_FALSE(homedAfterClear(false, false));  // never homes by itself
+}
+
+// The stranded lift: 50 counts below home, its switch open. Homed, every #HLD
+// was a missed switch at once; after the clear it runs un-homed: no overrun
+// check, at the homing-down speed, onto the switch (which zeroes the position
+// there). Up still homes first, through the guard's gate like any #HLU.
+void test_after_the_clear_down_runs_onto_the_switch_and_up_homes_first() {
+  TEST_ASSERT_TRUE(lowerSwitchMissed(-50, SWITCH_POS, LOWER_SWITCH_OVERRUN_COUNTS));   // 1.0.3: refused at once
+  const bool homed = homedAfterClear(true, true);
+  TEST_ASSERT_EQUAL_UINT8(SEEK, manualDownSpeed(homed, -50 - SOFT_LOWER, 255, SEEK, RAMP));
+  TEST_ASSERT_FALSE(homeBeforeManual(-1, homed));
+  TEST_ASSERT_TRUE(homeBeforeManual(+1, homed));
+}
+
 // A lower switch that never triggers (its signal shorted to GND reads "not
 // triggered"): the guard stops the move just past the overrun.
 void test_lower_switch_missed_only_past_the_overrun() {
@@ -481,6 +509,9 @@ int main(int, char**) {
   RUN_TEST(test_lower_switch_pressed_far_above_keeps_the_position);
   RUN_TEST(test_a_down_that_starts_on_the_switch_keeps_the_position);
   RUN_TEST(test_rezero_keeps_the_drift_to_one_trip);
+  RUN_TEST(test_clearing_a_missed_lower_switch_drops_homing);
+  RUN_TEST(test_clearing_any_other_error_keeps_homing);
+  RUN_TEST(test_after_the_clear_down_runs_onto_the_switch_and_up_homes_first);
   RUN_TEST(test_relative_move_clamped_to_soft_limit_ahead);
   RUN_TEST(test_relative_move_never_goes_the_other_way);
   return UNITY_END();

@@ -52,6 +52,14 @@ int32_t driftTolerance(int32_t travel);
 // Any landing below switchPos counts: lowerSwitchMissed has let it land.
 bool rezeroAtLowerSwitch(bool ranOnto, int32_t position, int32_t switchPos, int32_t tolerance);
 
+// Whether the lift stays homed when #HLX clears an ERROR. Not after a homed
+// #HLD missed its lower switch (lowerSwitchMissed): the position, or the
+// switch, cannot be trusted, and a lift stopped past the overrun line would
+// meet the check again on every #HLD. Un-homed, #HLD runs onto the switch at
+// the homing-down speed and zeroes there; up homes first. Any other ERROR
+// keeps homing, as before 1.1.0.
+bool homedAfterClear(bool homed, bool lowerSwitchMissedError);
+
 // Target of a relative move by delta counts (> 0 up, < 0 down), clamped to
 // the soft limit ahead, and never behind the lift: a lift already past that
 // soft limit (a homed #HLD rests on the lower switch, below the lower soft

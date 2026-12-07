@@ -657,6 +657,25 @@ void test_guard_off_gates_nothing() {
   ASSERT_HW(g, st, 0, 0);
 }
 
+// 1.1.0: #HLX after "Lower switch did not trigger" drops homing, so the lift can
+// be lowered onto its switch. That opens no way up: on a lift that is not homed,
+// every #HLG counts as upward (it homes going up first), as #HLU and #HLH do.
+static Status shortNotHomed() { return snap(State::IDLE, -50, false, false, false, false); }
+
+void test_a_lift_unhomed_by_the_clear_rises_only_with_permission() {
+  FakeStore st(2, 5);
+  LiftGuard g(st);
+  g.begin();
+  EXPECT_EACH(g, 1, GuardAction::REFUSE, shortNotHomed(), "#HLU", "#HLH", "#HLG-100", "#HLG-50", "#HLG500");
+  EXPECT_EACH(g, 2, GuardAction::REFUSE, shortNotHomed(), "#HLU", "#HLH", "#HLG-100", "#HLG-50", "#HLG500");
+  EXPECT_EACH(g, 1, GuardAction::RUN, shortNotHomed(), "#HLX", "#HLD");
+  TEST_ASSERT_TRUE(g.foreignStop());   // node 1's #HLD is a stop from another WCB, as on a homed lift
+  ASSERT_ACTION(GuardAction::RUN, send(g, 2, "#HLQDv,@", shortNotHomed()));
+  ASSERT_ANSWER(1, grant(g, 6, shortNotHomed()));
+  EXPECT_EACH(g, 1, GuardAction::REFUSE, shortNotHomed(), "#HLU", "#HLG500");
+  EXPECT_EACH(g, 2, GuardAction::RUN, shortNotHomed(), "#HLU", "#HLH", "#HLG500");
+}
+
 void test_mesh_down_while_lowering_is_end_only() {
   FakeStore st(2, 5);
   LiftGuard g(st);
@@ -877,6 +896,7 @@ int main() {
   RUN_TEST(test_gate_lets_down_and_other_lines_through);
   RUN_TEST(test_console_is_never_gated);
   RUN_TEST(test_guard_off_gates_nothing);
+  RUN_TEST(test_a_lift_unhomed_by_the_clear_rises_only_with_permission);
   RUN_TEST(test_mesh_down_while_lowering_is_end_only);
   RUN_TEST(test_tick_expiry);
   RUN_TEST(test_permission_expiry_across_millis_wrap);

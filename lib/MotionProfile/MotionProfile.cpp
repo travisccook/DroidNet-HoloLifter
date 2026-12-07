@@ -47,6 +47,10 @@ bool rezeroAtLowerSwitch(bool ranOnto, int32_t position, int32_t switchPos, int3
   return ranOnto && position <= switchPos + tolerance;
 }
 
+bool homedAfterClear(bool homed, bool lowerSwitchMissedError) {
+  return homed && !lowerSwitchMissedError;
+}
+
 int32_t relativeTarget(int32_t position, int32_t delta, int32_t lower, int32_t upper) {
   int32_t target = position + delta;
   if (delta > 0) {

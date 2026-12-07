@@ -127,7 +127,9 @@ public:
     bool home();
 
     /**
-     * Clear error state and return to IDLE
+     * Clear error state and return to IDLE. Keeps homing, except after
+     * "Lower switch did not trigger" (1.1.0): then the lift is no longer
+     * homed, so the next down runs onto the lower switch and zeroes there
      * @return false if the fault cannot be cleared (no motor driver)
      */
     bool clearError();
@@ -276,6 +278,7 @@ private:
                               // clears it when MANUAL_UP or MANUAL_DOWN starts
 
     bool motorMissing;        // motorFault(): the driver never started
+    bool lowerSwitchFault;    // The ERROR is "Lower switch did not trigger": clearError() drops homing
 
     // Rest supervision (IDLE/STOPPED/ERROR): re-send stop, see superviseRest()
     uint32_t restStopMs;
@@ -315,6 +318,7 @@ private:
     bool checkWiring();  // Both switches triggered -> ERROR; true if faulted
     void cancelPendingMoves();  // Drop moves queued behind homing (stop/error/home)
     void applyMargin(int32_t margin);  // Set margin; if homed, move the soft limits with it
+    void dropHoming();  // Not homed any more: the travel and both switch positions are forgotten
 
     // ===== Helper Functions =====
 
