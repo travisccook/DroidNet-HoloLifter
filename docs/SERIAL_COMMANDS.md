@@ -43,6 +43,11 @@ A reply is sent once (best effort, never retried); if it is lost, ask again.
 Each WCB still ACKs the broadcast frame, which the node simply ignores.
 Replies never start with { and never contain ^ (both are special to WCBs).
 
+One query answers differently: #HLQD (HoloLifter 1.0.3, below) sends its
+answer only to the WCB that asked, as a WCB command that sets one of that
+WCB's variables. It is an ensured unicast (ACK and retry), it is not
+written to any broadcast-out port, and #HLZP0 does not silence it.
+
 ## HoloLifter commands (node 15)
 
 Motion (silent):
@@ -112,6 +117,73 @@ Queries (reply):
     #HLE  -> #HL:ENC <raw encoder count>
     #HLI  -> #HL:INFO ver=<firmware> board=ESP32ThingPlus slot=<app0|app1>
     #HL?  -> #HL:HELP <one-line command list>
+    #HLQD<var>[,<c>] -> <c>V,<var>,<0|1> to the asking WCB only (below)
+
+### #HLQD: "is the lift down?" in a WCB variable
+
+New in 1.0.3. Tested only in the native tests: not yet run on a lift or
+with a WCB (docs/TESTING_PLAN.md, section 6).
+
+A WCB stored command decides with IF, and IF tests only that WCB's own
+variables, so a broadcast #HL:STATUS line cannot gate it. #HLQD writes the
+answer straight into a variable on the WCB that asked:
+
+    #HLQD<var>        <var>: a WCB variable name, 1-15 of A-Z a-z 0-9 _,
+                      case-sensitive (the WCB's rule)
+    #HLQD<var>,<c>    <c>: the asking WCB's command character, when it is
+                      not ; (?CMDCHAR on the WCB): one printable character,
+                      not a letter or digit, and not ^ , { or space
+
+    answer            <c>V,<var>,<d>, for example ;V,liftdown,1
+    d = 1             the lower limit switch reads pressed and the motor is
+                      not being driven (state is not HOMING, MOVING,
+                      MOVING_UP or MOVING_DOWN)
+    d = 0             anything else, including while the lift is lowering
+
+    controller -> WCB1:   ;wHoloLifter,#HLQDliftdown\r
+    HoloLifter -> WCB1:   ;V,liftdown,1       (unicast, ACK and retry)
+    WCB1:                 runs it as a command: its variable liftdown = 1
+
+The answer goes only to the WCB that sent the query, as an ensured unicast
+(ACK, up to three retries), and that WCB runs it through its normal
+command parser. Nothing is written to any broadcast-out port. #HLZP0 does
+not silence it: it is a requested variable write to one board, not
+broadcast chatter. On the USB console, `hl #HLQDliftdown` prints the
+answer line instead.
+
+Not homed, ERROR and STOPPED do not matter on their own: the switch
+decides. A lift that stops short of its lower switch always answers 0.
+That fails safe (a panel that closes only on 1 stays open), but it
+matters where #HLD stops:
+
+    not homed   #HLD runs down until the lower switch stops it, so the
+                lift rests on the switch and #HLQD can answer 1
+    homed       #HLD stops at the lower soft limit, #HLM counts above the
+                point where the switch closed during homing (40 by
+                default, also the smallest #HLM). If the switch has opened
+                again there, #HLQD answers 0 after every homed #HLD
+
+After a homed #HLD, #HLL tells which case a lift is: lower=1 means #HLQD
+answers 1 there. Keep #HLM at its smallest, 40, for the best chance.
+Untested: whether the switch on the lift still reads pressed at the lower
+soft limit.
+
+A malformed #HLQD (no name, a name over 15 characters or with any other
+character, a bad `<c>`) is not a command: like any malformed action it gets
+no answer on the mesh, and `hl` on the USB console prints
+#HL:ERROR badcmd (...). The answer never starts with { and never contains
+^ (both are special to WCBs).
+
+From a WCB stored command (from the WCB's own ?HELP,VAR text; not yet
+tried with the lift): a WCB evaluates IF when its sequence starts, so an
+IF does not see a variable set later in the same sequence. Ask in one
+stored command and test in another that runs after the answer has
+arrived. Set the variable to 0 before asking, so that a missing answer
+(lift switched off, off the mesh or in maintenance mode) leaves 0, not an
+old 1:
+
+    first:                 ;V,liftdown,0 then ;wHoloLifter,#HLQDliftdown
+    later, separately:     IF,liftdown=1^<the command that closes the panel>
 
 Not implemented: #HLC (calibrate). Fan playback commands (#HLFG, #HLFP, ...)
 go to the HoloFan node; the HoloLifter ignores them.
@@ -165,7 +237,8 @@ stop, reset, speed, margin, relay, ...) and adds:
     hl <#HL...>     run a mesh command locally and print any reply; the
                     rest of the line is passed on as typed (text after '='
                     keeps its case and spaces), and a command typed in
-                    lower case is retried in upper case
+                    lower case is retried in upper case (the variable
+                    name of #HLQD keeps its case, 1.0.3)
 
 A console line ends with CR, LF or CRLF. Lines are handled one per loop
 pass (about 10 ms), in the order received. `stop` leaves an ERROR in place,

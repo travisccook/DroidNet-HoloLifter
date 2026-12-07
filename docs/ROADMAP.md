@@ -65,6 +65,13 @@ lib/NodeConfig, lib/MaintCore, lib/LiftCommands) with this one.
   every move, a boot without the motor driver, OTA validity) has run only in
   the native tests. Compile it and work through docs/TESTING_PLAN.md,
   section 5, on the lift.
+- Firmware 1.0.3 adds `#HLQD<var>[,<c>]`: "is the lift down?" answered
+  straight into a variable on the WCB that asked (`;V,<var>,1` or 0), so a
+  WCB stored command can close a dome panel over the lift with IF instead
+  of a timer. It has run only in the native tests. A homed #HLD stops at
+  the lower soft limit, #HLM counts above the switch; whether the switch
+  still reads pressed there decides whether #HLQD can answer 1 after a
+  homed #HLD. Work through docs/TESTING_PLAN.md, section 6, on the lift.
 
 ## Possible later work (not planned)
 

@@ -102,6 +102,18 @@ static void reply(uint8_t sender, const char* text) {
   s_node.broadcast(text);
 }
 
+// #HLQD<var>[,<c>]: the answer "<c>V,<var>,<0|1>" goes only to the WCB that
+// asked, as an ensured (ETM-tracked) unicast. That WCB runs it as a command
+// and sets its variable, which its stored commands test with IF. It is a
+// requested variable write to one board, not broadcast chatter, so #HLZP0
+// does not silence it. "hl" bench commands print it instead.
+static void answerDownQuery(const lift::DownQuery& q, uint8_t sender) {
+  char out[32];
+  if (lift::formatDownAnswer(q, lift::isLiftDown(snapshot()), out, sizeof(out)) < 0) return;
+  if (sender == LOCAL_SENDER) { Console.println(out); return; }
+  if (!s_node.send(sender, out)) Console.printf("[mesh] #HLQD answer to node %u not sent\n", sender);
+}
+
 static bool radioStart() {
   if (!s_radioCfg.password[0]) return false;
   s_radioUp = s_radio.start(s_radioCfg, s_node);
@@ -205,15 +217,18 @@ static void runZ(const nodecfg::ZCmd& z, uint8_t sender) {
 // True if `line` (normalized) is a command for this node.
 static bool isOurs(const char* line) {
   lift::LiftCmd lc;
+  lift::DownQuery dq;
   nodecfg::ZCmd zc;
-  return lift::parseLift(line, lc) || nodecfg::parseZ(line, zc);
+  return lift::parseLift(line, lc) || lift::parseDownQuery(line, dq) || nodecfg::parseZ(line, zc);
 }
 
 static bool dispatch(uint8_t sender, char* raw) {
   char* line = lift::normalizeLine(raw);
   lift::LiftCmd lc;
+  lift::DownQuery dq;
   nodecfg::ZCmd zc;
   if (lift::parseLift(line, lc)) runLift(lc, sender);
+  else if (lift::parseDownQuery(line, dq)) answerDownQuery(dq, sender);
   else if (nodecfg::parseZ(line, zc)) runZ(zc, sender);
   else return false;
   return true;
@@ -358,9 +373,13 @@ void holoMeshBench(const char* line) {
   buf[sizeof(buf) - 1] = '\0';
   if (dispatch(LOCAL_SENDER, buf)) return;
   // Typed in lower case ("hl #hlq"): the command letters are upper case.
-  // Text after '=' (#HLZKS1=..., #HLZKP1=...) keeps its case.
+  // Text after '=' (#HLZKS1=..., #HLZKP1=...) and the variable name after
+  // #HLQD (WCB names are case-sensitive) keep their case.
   strncpy(buf, line, sizeof(buf) - 1);
   buf[sizeof(buf) - 1] = '\0';
-  for (char* p = buf; *p && *p != '='; ++p) *p = (char)toupper((unsigned char)*p);
+  for (char* p = buf; *p && *p != '='; ++p) {
+    *p = (char)toupper((unsigned char)*p);
+    if (p - buf == 4 && strncmp(buf, "#HLQD", 5) == 0) break;
+  }
   if (!dispatch(LOCAL_SENDER, buf)) Console.printf("#HL:ERROR badcmd (%s)\n", lift::normalizeLine(buf));
 }

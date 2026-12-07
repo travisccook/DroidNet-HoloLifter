@@ -80,6 +80,10 @@ not yet been compiled for the board or run on the lift. What it changes, and
 what still has to be tried on the lift, is in docs/TESTING_PLAN.md,
 section 5.
 
+Firmware 1.0.3 adds #HLQD (below). It too has passed only the unit tests:
+not yet compiled for the board, run on the lift or tried with a WCB
+(docs/TESTING_PLAN.md, section 6).
+
 ---
 
 ## Hardware
@@ -146,7 +150,7 @@ docs/TESTING_PLAN.md has the full bench and mesh test sequence.
 Send them through any WCB as `;wHoloLifter,<command>` or `;w15,<command>`.
 Commands are case-sensitive. Actions never reply, not even on an error;
 queries reply as a mesh broadcast that every WCB writes to its
-broadcast-out ports.
+broadcast-out ports, except #HLQD, which answers only the WCB that asked.
 
 Motion:
 
@@ -181,6 +185,20 @@ Queries:
     #HL?  -> #HL:HELP <one-line command list>
 
     #HLR            reboot (stops the lift first; homing is lost)
+
+Is the lift down? (1.0.3, not yet tried on a lift):
+
+    #HLQD<var>      answers the asking WCB with ;V,<var>,1 (lift on its
+                    lower switch and not moving) or ;V,<var>,0, which sets
+                    that WCB's variable <var> for an IF in a stored command
+    #HLQD<var>,<c>  the same, for a WCB whose command character is <c>
+                    (:V,<var>,1 ...)
+
+`<var>` is a WCB variable name: 1-15 letters, digits or underscores. The
+answer goes to that one WCB only, as an ensured unicast, even with replies
+off (#HLZP0). A lift that stops short of its lower switch answers 0, and a
+homed #HLD stops #HLM counts above the switch: check with #HLL after a
+homed #HLD (docs/SERIAL_COMMANDS.md, "#HLQD").
 
 Node settings (saved):
 

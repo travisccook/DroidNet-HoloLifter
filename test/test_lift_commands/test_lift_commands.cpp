@@ -1,4 +1,5 @@
 #include <unity.h>
+#include <stdio.h>
 #include <string.h>
 #include "LiftCommands.h"
 
@@ -144,6 +145,169 @@ void test_non_query_and_small_buffer_fail() {
   TEST_ASSERT_EQUAL(-1, formatReply(Cmd::Q_STATUS, sample(), out, sizeof(out)));
 }
 
+// ---- #HLQD<var>[,<c>]: "is the lift down?", answered into a WCB variable ----
+
+static DownQuery expectDown(const char* line, const char* var, char c) {
+  DownQuery q;
+  TEST_ASSERT_TRUE_MESSAGE(parseDownQuery(line, q), line);
+  TEST_ASSERT_EQUAL_STRING_MESSAGE(var, q.var, line);
+  TEST_ASSERT_EQUAL_MESSAGE(c, q.cmdChar, line);
+  return q;
+}
+static void rejectDown(const char* line) {
+  DownQuery q;
+  TEST_ASSERT_FALSE_MESSAGE(parseDownQuery(line, q), line);
+}
+
+void test_down_query_parses_variable_with_default_char() {
+  expectDown("#HLQDliftdown", "liftdown", ';');
+  expectDown("#HLQDx", "x", ';');
+  expectDown("#HLQD_", "_", ';');
+  expectDown("#HLQDLift_Down_2", "Lift_Down_2", ';');           // case kept: WCB names are case-sensitive
+  expectDown("#HLQD123456789012345", "123456789012345", ';');   // 15, the WCB's longest name
+}
+
+void test_down_query_custom_command_char() {
+  expectDown("#HLQDliftdown,:", "liftdown", ':');
+  expectDown("#HLQDliftdown,;", "liftdown", ';');
+  const char ok[] = "!\"#$%&'()*+-./:;<=>?@[\\]_`|}~";   // printable, not alphanumeric, not ^ , { or space
+  for (const char* p = ok; *p; p++) {
+    char line[32];
+    snprintf(line, sizeof(line), "#HLQDv,%c", *p);
+    expectDown(line, "v", *p);
+  }
+}
+
+void test_down_query_rejects_bad_variable() {
+  rejectDown("#HLQD");                        // no name
+  rejectDown("#HLQD,;");                      // no name, with a character
+  rejectDown("#HLQD1234567890123456");        // 16 characters
+  rejectDown("#HLQDlift-down");
+  rejectDown("#HLQDlift.down");
+  rejectDown("#HLQDlift down");
+  rejectDown("#HLQDlift^down");
+  rejectDown("#HLQDlift{");
+  rejectDown("#HLQDlift;down");
+  rejectDown("#HLQDlift\t");
+  rejectDown("#HLQDlift\xC3\xA9");            // not ASCII
+}
+
+void test_down_query_rejects_bad_command_char() {
+  rejectDown("#HLQDliftdown,");               // a comma and nothing after it
+  rejectDown("#HLQDliftdown,::");             // more than one character
+  rejectDown("#HLQDliftdown,;,;");
+  rejectDown("#HLQDliftdown,a");              // alphanumeric
+  rejectDown("#HLQDliftdown,Z");
+  rejectDown("#HLQDliftdown,5");
+  rejectDown("#HLQDliftdown,^");              // the WCB's delimiter
+  rejectDown("#HLQDliftdown,,");              // the WCB's separator
+  rejectDown("#HLQDliftdown, ");              // space
+  rejectDown("#HLQDliftdown,{");              // a WCB reads a line starting with { as JSON
+  rejectDown("#HLQDliftdown,\t");
+  rejectDown("#HLQDliftdown,\x7f");
+  rejectDown("#HLQDliftdown,\xC3");
+}
+
+void test_down_query_prefix_and_the_other_queries() {
+  rejectDown("");
+  rejectDown("#HLQ");
+  rejectDown("#hlqdliftdown");
+  rejectDown("HLQDliftdown");
+  rejectDown("#HLQliftdown");
+  LiftCmd lc;
+  TEST_ASSERT_FALSE(parseLift("#HLQDliftdown", lc));   // not read as another lift command
+  expect("#HLQ", Cmd::Q_STATUS);                         // #HLQ is unchanged
+}
+
+// d = 1 only when the lower switch is pressed and the motor is not driven.
+void test_lift_is_down_only_on_the_switch_and_still() {
+  Status s;
+  s.lower = true;
+  const State still[] = {State::IDLE, State::STOPPED, State::ERROR};
+  const State driven[] = {State::HOMING, State::MOVING, State::MOVING_UP, State::MOVING_DOWN};
+  for (State st : still) { s.state = st; TEST_ASSERT_TRUE(isLiftDown(s)); }
+  for (State st : driven) { s.state = st; TEST_ASSERT_FALSE(isLiftDown(s)); }
+  s.lower = false;
+  for (State st : still) { s.state = st; TEST_ASSERT_FALSE(isLiftDown(s)); }
+  for (State st : driven) { s.state = st; TEST_ASSERT_FALSE(isLiftDown(s)); }
+}
+
+// Not homed, an error or a stop do not matter on their own: the switch decides.
+void test_lift_is_down_follows_the_switch_not_homing_or_errors() {
+  Status s;
+  s.lower = true; s.homed = false; s.state = State::IDLE;
+  TEST_ASSERT_TRUE(isLiftDown(s));
+  s.state = State::ERROR; s.error = "Motor stalled";
+  TEST_ASSERT_TRUE(isLiftDown(s));
+  s.lower = false; s.upper = true; s.homed = true; s.state = State::IDLE;   // up
+  TEST_ASSERT_FALSE(isLiftDown(s));
+  s.upper = false; s.state = State::STOPPED;                                // stopped short of the switch
+  TEST_ASSERT_FALSE(isLiftDown(s));
+}
+
+void test_down_answer_text() {
+  char out[40];
+  DownQuery q = expectDown("#HLQDliftdown", "liftdown", ';');
+  int n = formatDownAnswer(q, true, out, sizeof(out));
+  TEST_ASSERT_EQUAL_STRING(";V,liftdown,1", out);
+  TEST_ASSERT_EQUAL((int)strlen(out), n);
+  TEST_ASSERT_EQUAL(13, formatDownAnswer(q, false, out, sizeof(out)));
+  TEST_ASSERT_EQUAL_STRING(";V,liftdown,0", out);
+  q = expectDown("#HLQDliftdown,:", "liftdown", ':');
+  formatDownAnswer(q, true, out, sizeof(out));
+  TEST_ASSERT_EQUAL_STRING(":V,liftdown,1", out);
+  q = expectDown("#HLQDLift_Down_2,#", "Lift_Down_2", '#');
+  formatDownAnswer(q, false, out, sizeof(out));
+  TEST_ASSERT_EQUAL_STRING("#V,Lift_Down_2,0", out);
+}
+
+void test_down_answer_refuses_a_bad_query_or_small_buffer() {
+  char out[40];
+  DownQuery q;
+  strcpy(q.var, "liftdown");
+  q.cmdChar = '{'; TEST_ASSERT_EQUAL(-1, formatDownAnswer(q, true, out, sizeof(out)));
+  q.cmdChar = '^'; TEST_ASSERT_EQUAL(-1, formatDownAnswer(q, true, out, sizeof(out)));
+  q.cmdChar = 'a'; TEST_ASSERT_EQUAL(-1, formatDownAnswer(q, true, out, sizeof(out)));
+  q.cmdChar = ';';
+  strcpy(q.var, "");    TEST_ASSERT_EQUAL(-1, formatDownAnswer(q, true, out, sizeof(out)));
+  strcpy(q.var, "a^b"); TEST_ASSERT_EQUAL(-1, formatDownAnswer(q, true, out, sizeof(out)));
+  strcpy(q.var, "liftdown");
+  char small[13];       // ";V,liftdown,1" needs 14 with its NUL
+  TEST_ASSERT_EQUAL(-1, formatDownAnswer(q, true, small, sizeof(small)));
+  char exact[14];
+  TEST_ASSERT_EQUAL(13, formatDownAnswer(q, true, exact, sizeof(exact)));
+  TEST_ASSERT_EQUAL_STRING(";V,liftdown,1", exact);
+}
+
+// Whatever the parser accepts gives an answer a WCB runs as a command: it
+// never starts with { (JSON to a WCB), never holds ^ (the WCB's delimiter)
+// and fits one mesh command.
+void test_every_accepted_down_query_answers_safely() {
+  int accepted = 0;
+  for (int c = 1; c < 256; c++) {
+    char line[40];
+    snprintf(line, sizeof(line), "#HLQD123456789012345,%c", (char)c);
+    DownQuery q;
+    if (!parseDownQuery(line, q)) continue;
+    accepted++;
+    for (int d = 0; d < 2; d++) {
+      char out[40];
+      int n = formatDownAnswer(q, d == 1, out, sizeof(out));
+      TEST_ASSERT_TRUE_MESSAGE(n > 0, line);
+      TEST_ASSERT_TRUE(n <= 187);
+      TEST_ASSERT_NOT_EQUAL('{', out[0]);
+      TEST_ASSERT_NULL(strchr(out, '^'));
+    }
+  }
+  TEST_ASSERT_EQUAL(29, accepted);   // 32 printable non-alphanumerics, less ^ , and {
+}
+
+void test_help_lists_the_down_query() {
+  char out[200];
+  TEST_ASSERT_TRUE(formatReply(Cmd::Q_HELP, sample(), out, sizeof(out)) > 0);
+  TEST_ASSERT_NOT_NULL(strstr(out, " QD<var>[,<c>] "));
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_motion_commands);
@@ -159,5 +323,16 @@ int main(int, char**) {
   RUN_TEST(test_value_replies);
   RUN_TEST(test_every_reply_fits_one_mesh_command);
   RUN_TEST(test_non_query_and_small_buffer_fail);
+  RUN_TEST(test_down_query_parses_variable_with_default_char);
+  RUN_TEST(test_down_query_custom_command_char);
+  RUN_TEST(test_down_query_rejects_bad_variable);
+  RUN_TEST(test_down_query_rejects_bad_command_char);
+  RUN_TEST(test_down_query_prefix_and_the_other_queries);
+  RUN_TEST(test_lift_is_down_only_on_the_switch_and_still);
+  RUN_TEST(test_lift_is_down_follows_the_switch_not_homing_or_errors);
+  RUN_TEST(test_down_answer_text);
+  RUN_TEST(test_down_answer_refuses_a_bad_query_or_small_buffer);
+  RUN_TEST(test_every_accepted_down_query_answers_safely);
+  RUN_TEST(test_help_lists_the_down_query);
   return UNITY_END();
 }

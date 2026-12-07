@@ -14,7 +14,8 @@ environment and Unity:
 
     SUITE                 COVERS
     -------------------   ----------------------------------------------
-    test_lift_commands    #HL parser and reply formatting
+    test_lift_commands    #HL parser and reply formatting; #HLQD's
+                          parser, "down" decision and answer text
     test_motion_profile   speed ramp before the stop point, margin load
     test_node_config      #HLZ commands, "mesh ..." console, validation
     test_maint_core       maintenance-mode state machine, OTA validity gate
@@ -26,7 +27,11 @@ environment and Unity:
 test/i2c_scanner is an on-hardware sketch and is never built natively.
 
 The tools have Python tests (tools/test_hlcon.py with a fake serial port,
-tools/test_check_private.py):
+tools/test_check_private.py). tools/test_holomesh_hlqd.py reads
+src/HoloMesh.cpp, which needs the Arduino core and so has no native test,
+and checks that the #HLQD answer goes to the asking WCB as an ensured
+unicast (WcbNode::send(sender, text)), never as a broadcast and whatever
+#HLZP says:
 
     python3 -B -m unittest discover -s tools -p 'test_*.py'
 
@@ -123,3 +128,62 @@ is meant to do, not as a result. Start with `pio run`, then B1-B10 again.
     N16   maintenance and back, several times           on the mesh again each time; the line
                                                         "[mesh] radio is down; restarting it"
                                                         means the 5 s retry had to step in
+
+## 6. Firmware 1.0.3: #HLQD, not yet tried on hardware
+
+1.0.3 adds `#HLQD<var>[,<c>]` (docs/SERIAL_COMMANDS.md, "#HLQD"). It has
+passed the native and Python tests only: it has not been compiled for the
+ESP32, run on the lift or tried with a WCB. Until each step below has been
+done, treat its EXPECT column as what the code is meant to do, not as a
+result. Start with `pio run`, then B1-B7 again.
+
+Over USB (`hl` prints the answer instead of sending it):
+
+    STEP  WHAT                                          EXPECT
+    ----  --------------------------------------------  ---------------------------------------
+    D1    not homed: down (runs onto the lower           ;V,liftdown,1
+          switch), then hl #HLQDliftdown
+    D2    down again from mid-travel, and while it is    ;V,liftdown,0
+          still lowering: hl #HLQDliftdown
+    D3    lift up (up, or goto mid-travel), stopped:     ;V,liftdown,0
+          hl #HLQDliftdown
+    D4    on the lower switch: hl #HLQDliftdown,:        :V,liftdown,1
+    D5    on the lower switch: hl #hlqdLiftDown          ;V,LiftDown,1 (the name keeps its case)
+    D6    hl #HLQD, hl #HLQDlift-down,                  #HL:ERROR badcmd (...) each, no answer
+          hl #HLQDliftdown,a, hl #HLQD1234567890123456
+    D7    homed (home), then down; then limits and      the lift stops at the lower soft
+          hl #HLQDliftdown                              limit. lower_limit=1 there: answer 1.
+                                                        lower_limit=0: answer 0 after every
+                                                        homed down (fails safe; #HLQD cannot
+                                                        report this lift down after a homed
+                                                        #HLD). Note which one this lift is
+    D8    stop the lift a little above the lower        ;V,liftdown,0
+          switch (stop while lowering), then
+          hl #HLQDliftdown
+
+Through a WCB (its own serial console or a droid controller; ?VAR,GET and
+;V are the WCB's, from its ?HELP,VAR text):
+
+    STEP  SEND                                          EXPECT
+    ----  --------------------------------------------  ---------------------------------------
+    D9    lift down and still on its switch:            liftdown = 1 on this WCB; no line on
+          ;V,liftdown,0, then                           any WCB's broadcast-out ports
+          ;wHoloLifter,#HLQDliftdown, then
+          ?VAR,GET,liftdown
+    D10   ;wHoloLifter,#HLD and at once                 liftdown = 0
+          ;wHoloLifter,#HLQDliftdown, then
+          ?VAR,GET,liftdown
+    D11   lift up: ;wHoloLifter,#HLQDliftdown,          liftdown = 0
+          ?VAR,GET,liftdown
+    D12   lift down: ?VAR,GET,liftdown on another WCB   not set there (only the asking WCB
+                                                        gets the answer)
+    D13   ;wHoloLifter,#HLZP0, then D9 again            liftdown = 1 (#HLQD still answers);
+                                                        #HLQ gets no reply; #HLZP1 after
+    D14   custom command character: ?CMDCHAR,:          liftdown = 1 (the WCB ran
+          on the WCB, then, lift down:                  :V,liftdown,1); then ?CMDCHAR,; to
+          :V,liftdown,0, :wHoloLifter,#HLQDliftdown,:   set it back
+          and ?VAR,GET,liftdown
+    D15   a stored command that closes a panel with     the panel closes only when the lift
+          IF,liftdown=1, run after a separate one       is down on its switch; with the lift
+          that set liftdown to 0 and asked              up or the lift switched off it stays
+                                                        open

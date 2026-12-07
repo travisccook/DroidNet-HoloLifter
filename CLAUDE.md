@@ -104,7 +104,10 @@ Red and black are motor power, not encoder power. Wrong wiring destroys parts.
 
 Commands are `#HL<COMMAND>[<PARAM>]` terminated by `\r`, sent through a WCB as
 `;wHoloLifter,#HLU\r` or `;w15,#HLU\r`. Only queries reply, as a mesh
-broadcast starting with `#HL:`; actions are silent even on error. The `#HL`
+broadcast starting with `#HL:`; actions are silent even on error. The one
+exception is `#HLQD<var>[,<c>]`: its answer `<c>V,<var>,<0|1>` goes only to
+the asking WCB, as an ensured unicast (`WcbNode::send(sender, ...)`), to set
+that WCB's variable, and `#HLZP0` does not silence it. The `#HL`
 prefix avoids the prefixes of other droid systems (@ MarcDuino, ? and ; WCB,
 <> Vocalizer, DT/S FlthyHPs, #LE JawaLite). The full reference is
 docs/SERIAL_COMMANDS.md; keep it, and README.md's list of everyday and
