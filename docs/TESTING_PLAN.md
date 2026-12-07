@@ -400,7 +400,9 @@ numbers each step prints: they measure the drift.
 On the droid, through a WCB (the lift's console lines reach the WCB that sent
 the last command as [TERM:15] lines), with anything on the lift's path opened
 and locked open first, as in section 7, and the guard off (;w15,#HLI shows
-guard=0; ;w15,#HLAG0 turns it off):
+guard=0; ;w15,#HLAG0 turns it off). Only P11, P12, P13 and P17 run on the
+droid. The bench steps above (P1 to P10, P14 to P16) never do: P5 jumpers
+the lower switch, and P9, P10 and P16 pull a switch's wire.
 
     STEP  SEND                                          EXPECT
     ----  --------------------------------------------  ---------------------------------------
@@ -416,7 +418,7 @@ guard=0; ;w15,#HLAG0 turns it off):
           lift is no longer homed, so a #HLU, #HLH or   ;w15,#HLH with the panel still open:
           #HLG (even #HLG40) raises it to the upper     homed=1 again
           switch to home before anything else
-    P16   ;w15,#HLH, ;w15,#HLV255, then ten times       no ERROR; the #HLQ after the #HLD shows
+    P17   ;w15,#HLH, ;w15,#HLV255, then ten times       no ERROR; the #HLQ after the #HLD shows
           ;w15,#HLG2940 and ;w15,#HLG40 in turn (a      limits=0,1 and pos near 0
           lift-height slider at its ends; 2940 needs a
           travel of 2,980 or more), then ;w15,#HLD and
