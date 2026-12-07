@@ -369,6 +369,16 @@ void test_grant_save_failure_answers_0() {
   ASSERT_HW(g, st, 4, 0);
   TEST_ASSERT_EQUAL_UINT32(0, g.permN(T));
   ASSERT_FLOORS(g, 4, 4);
+  // A refused grant changes nothing (no end, 5.3): a live older permission
+  // runs on to its own end when a newer grant's save fails
+  st.fail = false;
+  ASSERT_ANSWER(1, grant(g, 5));
+  st.fail = true;
+  ASSERT_ANSWER(0, grant(g, 6, down(), T + 1000));
+  ASSERT_HW(g, st, 5, 1);
+  TEST_ASSERT_EQUAL_UINT32(5, g.permN(T + 1000));
+  ASSERT_FLOORS(g, 4, 4);
+  ASSERT_ACTION(GuardAction::RUN, send(g, 2, "#HLU", down(), T + 1000));
 }
 
 void test_refused_grant_never_raises_hw() {
