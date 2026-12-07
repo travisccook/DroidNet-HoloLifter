@@ -98,12 +98,15 @@ again. #HLI and #HL? answer with longer lines.
 moves counted fewer encoder counts than down moves, so the position read at
 the lower switch fell on every trip, and 1.0.3's 40-count check stopped
 normal descents in ERROR, once leaving the lift just short of its switch
-with every later #HLD ending in the same ERROR at once. A homed #HLD that
-runs onto the lower switch now re-zeroes the position there, a homed #HLU
-that runs onto the upper switch re-anchors it, the check allows a twentieth
-of the travel, and #HLX after "Lower switch did not trigger" drops homing so
-the next #HLD can land. Not yet tried on the lift (docs/TESTING_PLAN.md,
-section 8; docs/SERIAL_COMMANDS.md, "The counting drift").
+with every later #HLD ending in the same ERROR at once. The drift is still
+there, but a homed #HLD or goto that runs onto the lower switch now re-zeroes
+the position there, a homed #HLU or goto that runs onto the upper switch
+re-anchors it, the check allows a twentieth of the travel (more after long
+runs of gotos that met neither switch), a stall below home with the switch
+open counts as the missed switch, and #HLX after "Lower switch did not
+trigger" drops homing so the next #HLD can land. Not yet tried on the lift
+(docs/TESTING_PLAN.md, section 8; docs/SERIAL_COMMANDS.md, "The counting
+drift").
 
 ---
 
@@ -183,11 +186,12 @@ Motion:
     #HLS            stop now (also cuts the holofan's power); an error
                     stays an error
     #HLH            run homing
-    #HLG<pos>       go to a position, in encoder counts
+    #HLG<pos>       go to a position, in encoder counts; not homed, it homes
+                    first, which is a full rise to the upper switch
     #HLX            clear an error (e.g. after a stall); keeps homing, except
                     after "Lower switch did not trigger": then the next #HLD
-                    runs to the lower switch and zeroes there, and #HLU homes
-                    first (1.1.0)
+                    runs to the lower switch and zeroes there, and #HLU, #HLH
+                    and #HLG home first, rising to the upper switch (1.1.0)
 
 The lift never homes by itself at power-up. The first #HLU or #HLG homes it
 first; #HLD before homing runs at homing speed down to the lower switch.

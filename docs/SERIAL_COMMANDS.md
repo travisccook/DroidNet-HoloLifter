@@ -70,10 +70,13 @@ Motion (silent):
                     switch stops it, zeroes the position there and stays
                     un-homed. Homed, a #HLD that runs onto the lower switch
                     zeroes the position there too (1.1.0). A homed #HLD
-                    whose lower switch has still not triggered a twentieth
-                    of the travel (at least 40 counts; about 150 on a lift
-                    of about 3,000) below where homing found it stops in
-                    ERROR (error=Lower_switch_did_not_trigger_-_check_lower_switch).
+                    whose lower switch has still not triggered the drift
+                    allowance below where homing found it (a twentieth of
+                    the travel, about 150 counts on a lift of about 3,000,
+                    or more after long rises that met no switch) stops in
+                    ERROR (error=Lower_switch_did_not_trigger_-_check_lower_switch);
+                    so does one that stalls below home with the switch's pin
+                    open (error=Lower_switch_did_not_trigger_(stalled)_-_check_lower_switch).
                     1.0.3 allowed 40 counts, which normal descents overran
                     ("The counting drift" below)
     #HLS            STOP now; also cuts holofan power (fail-safe). Handled
@@ -86,16 +89,28 @@ Motion (silent):
                     if not homed yet, runs homing first and then goes to
                     <pos>, checked against the soft limits homing just set
                     (out of range: refused with an ERROR line, the lift stays
-                    put); #HLS during that homing cancels both
+                    put); #HLS during that homing cancels both. Homing first
+                    means a full rise to the upper switch, however low
+                    <pos> is: on a lift that is not homed (after a restart,
+                    or after #HLX has cleared "Lower switch did not
+                    trigger"), even #HLG40 raises it to the top before it
+                    comes down to 40, so anything over the lift must be open
+                    first. Homed, a goto that runs onto a switch (the drift
+                    can carry one meant for just below the top onto the
+                    upper switch) sets the position there as #HLU and #HLD
+                    do (1.1.0, "The counting drift" below)
     #HLX            clear an ERROR (e.g. after a stall); keeps homing,
-                    except after "Lower switch did not trigger" (1.1.0):
-                    then the lift is no longer homed (#HLQ homed=0), so the
-                    next #HLD runs at the homing-down speed onto the lower
-                    switch and zeroes the position there, and #HLU, #HLH
-                    and #HLG home first. (1.0.3 kept homing: a lift that had
-                    stopped past the check's line, short of its switch,
-                    stopped in the same ERROR on every later #HLD without
-                    moving.)
+                    except after "Lower switch did not trigger" (either
+                    form, 1.1.0): then the lift is no longer homed (#HLQ
+                    homed=0), so the next #HLD runs at the homing-down speed
+                    onto the lower switch and zeroes the position there, and
+                    #HLU, #HLH and #HLG home first. Homing first is a full
+                    rise to the upper switch, even for a low #HLG: after
+                    this clear, send #HLD first, and send #HLU, #HLH or #HLG
+                    only with anything over the lift open. (1.0.3 kept
+                    homing: a lift that had stopped past the check's line,
+                    short of its switch, stopped in the same ERROR on every
+                    later #HLD without moving.)
                     Every move ends in ERROR if the motor stalls (no encoder
                     movement for 0.5 s) or runs longer than 30 s. "Motor
                     driver not found" cannot be cleared: fix the wiring and
@@ -251,28 +266,47 @@ switch below where homing had found it, and the 40-count check stopped most
 fast descents in ERROR with the switch pressed 45-50 counts below home; one
 stopped just short of its switch, and from there every #HLD stopped in the
 same ERROR without moving until a reboot. The cause of the drift is not
-known yet; 1.1.0 keeps it from building up and from stranding the lift:
+known yet. 1.1.0 does not remove it: it sets the position again wherever a
+homed move runs onto a switch, and lets the lower switch's check allow for
+the drift built up since the last time, so that a #HLD still lands on its
+switch:
 
-    landing      a homed #HLD that runs onto the lower switch sets the
-                 position to home (0) there, as homing does, and prints
-                 "Lower switch: position <n> re-zeroed" (n: the position
-                 just before, so the drift of that trip). A #HLD that starts
-                 on the switch changes nothing
-    top          a homed #HLU that runs onto the upper switch sets the
-                 position to home + the homed travel (where homing found that
-                 switch) and prints "Upper switch: position <n> re-anchored
-                 to <top>". Gotos and homing do not
+    landing      a homed #HLD (or a homed goto down) that runs onto the
+                 lower switch sets the position to home (0) there, as
+                 homing does, and prints "Lower switch: position <n>
+                 re-zeroed" (n: the position just before, so the drift
+                 since the last reference). A move that starts on the
+                 switch changes nothing
+    top          a homed #HLU or upward #HLG that runs onto the upper switch
+                 sets the position to home + the homed travel (where homing
+                 found that switch) and prints "Upper switch: position <n>
+                 re-anchored to <top>". A goto stops at its target, short of
+                 the switch, until the drift is larger than the soft limit's
+                 margin (#HLM, 40 by default): only then does a goto meant
+                 for just below the top run onto the switch. Homing sets the
+                 position itself
     the check    a homed #HLD stops in ERROR when the lower switch has not
-                 triggered a twentieth of the homed travel (at least 40
-                 counts) below home and the switch's pin still reads open;
-                 a switch whose signal is shorted to GND never reads pressed
-                 and is still caught there, and a lift driven onto its end
-                 stop first stops in ERROR "Motor stalled"
-    #HLX         after "Lower switch did not trigger", the lift is no longer
-                 homed (#HLX, above)
+                 triggered the drift allowance below home and the switch's
+                 pin still reads open. The allowance is a twentieth of the
+                 homed travel (about 150 counts on a lift of about 3,000), or
+                 40 counts plus a twentieth of the counted rise since the
+                 position was last set (homing, a re-zero or a re-anchor)
+                 when that is more. Gotos between the switches (a slider)
+                 meet neither switch, so the drift can build up over many of
+                 them; the allowance grows with it. That assumes the drift
+                 grows with the distance risen and stays under a twentieth
+                 of it (on the lift: 25-71 counts per rise of about 2,950,
+                 under a fortieth), which no lift has tested yet
+    dead switch  a switch whose signal is shorted to GND never reads pressed
+                 and is caught by the check, or, when the end stop comes
+                 first, by the stall that follows: a homed #HLD that stalls
+                 below home with the switch's pin open stops in ERROR "Lower
+                 switch did not trigger (stalled) - check lower switch"
+    #HLX         after either "Lower switch did not trigger", the lift is no
+                 longer homed (#HLX, above)
 
 A switch pressed far from where it should be is no reference: more than
-that tolerance above home at the lower switch, or below where homing found
+the allowance above home at the lower switch, or below where homing found
 it at the upper one, is what a broken switch wire looks like (it reads
 pressed anywhere). The position is then kept, and the console prints
 "Lower switch pressed at <n>, over <t> above home: position kept - check

@@ -23,9 +23,11 @@ environment and Unity:
     test_motion_profile   speed ramp before the stop point, margin load;
                           #HLD's run onto the lower switch, its overrun
                           check, relative-move targets; 1.1.0: the drift
-                          tolerance, the re-zero at the lower switch, the
-                          re-anchor at the upper one, #HLX after a missed
-                          lower switch
+                          allowance (from the travel and the rise since
+                          the last reference), the re-zero at the lower
+                          switch, the re-anchor at the upper one, slider
+                          runs of gotos, a stall below home as the missed
+                          switch, #HLX after a missed lower switch
     test_node_config      #HLZ commands, "mesh ..." console, validation
     test_maint_core       maintenance-mode state machine, OTA validity gate
     test_power_cycle      three short power cycles enter maintenance mode
@@ -43,9 +45,11 @@ checks that the #HLQD answer goes to the asking WCB as an ensured unicast
 tools/test_motion_down.py does the same for
 lib/MotionController/MotionController.cpp: a #HLD ends on the lower switch
 (no stop at the lower soft limit), with the overrun check, and relative moves
-use the clamped target; 1.1.0: the check's tolerance comes from the homed
-travel, a homed #HLD re-zeroes and a homed #HLU re-anchors where it runs onto
-its switch, and #HLX drops homing after a missed lower switch.
+use the clamped target; 1.1.0: the check's allowance comes from the homed
+travel and the rise since the last reference (counted on every moving pass),
+a homed #HLD or goto re-zeroes and a homed #HLU or goto re-anchors where it
+runs onto its switch, a stall below home with the pin open is the missed
+switch, and #HLX drops homing after a missed lower switch (only then).
 tools/test_holomesh_guard.py reads src/HoloMesh.cpp the same way and checks
 the guard's wiring: every line asks the guard first, a refusal is printed and
 broadcast, the guard's answers go out as #HLQD's do, every end that is not a
@@ -212,7 +216,8 @@ Over USB (`hl` prints the answer instead of sending it):
                                                         (LOWER_SWITCH_OVERRUN_COUNTS) is too
                                                         many for this lift: note it. 1.1.0
                                                         allows a twentieth of the travel
-                                                        instead: section 8, P5
+                                                        or more, and calls a stall below
+                                                        home the same fault: section 8, P5
 
 Through a WCB (its own serial console or a droid controller; ?VAR,GET and
 ;V are the WCB's, from its ?HELP,VAR text). Setting the variable to the
@@ -316,13 +321,15 @@ instead; the `@` form has not run on hardware.
 
 On a lift running 1.0.3 at speed 255, up moves counted 25-50 fewer encoder
 counts than down moves over the same distance (docs/SERIAL_COMMANDS.md, "The
-counting drift"). 1.1.0 re-zeroes the position where a homed #HLD runs onto
-the lower switch, re-anchors it where a homed #HLU runs onto the upper
-switch, allows a twentieth of the travel (at least 40 counts) before calling
-the lower switch missed, and drops homing when #HLX clears that error. It has
-passed the native and Python tests only, and has been compiled for the board
-(release/). Until each step below has been done, treat its EXPECT column as
-what the code is meant to do, not as a result.
+counting drift"). 1.1.0 re-zeroes the position where a homed #HLD (or goto)
+runs onto the lower switch, re-anchors it where a homed #HLU (or goto) runs
+onto the upper switch, allows a twentieth of the travel, or 40 counts plus a
+twentieth of the rise since the position was last set when that is more,
+before calling the lower switch missed, counts a stall below home with the
+switch's pin open as the same fault, and drops homing when #HLX clears that
+error. It has passed the native and Python tests only, and has been compiled
+for the board (release/). Until each step below has been done, treat its
+EXPECT column as what the code is meant to do, not as a result.
 
 On the bench over USB (status, limits and the console lines). Note the
 numbers each step prints: they measure the drift.
@@ -343,15 +350,23 @@ numbers each step prints: they measure the drift.
                                                         re-zeroed" with n within about 50 of 0
                                                         (note them); pos never drifts away
     P5    optional, lift out of the droid, hand on      stops in ERROR "Lower switch did not
-          the power: D13 again (jumper the lower        trigger" just below pos -<travel/20>
-          switch's signal to GND, down from             (about -150 on a lift of about 3,000),
-          mid-travel)                                   unless the end stop comes first
-                                                        ("Motor stalled": note how far below 0)
+          the power: home, then D13 again (jumper the   trigger - check lower switch" just
+          lower switch's signal to GND, down from       below pos -<travel/20> (about -150 on
+          mid-travel)                                   a lift of about 3,000), or, if the end
+                                                        stop comes first, "Lower switch did
+                                                        not trigger (stalled) - check lower
+                                                        switch" (note how far below 0 it
+                                                        stalled); never plain "Motor stalled"
     P6    then: remove the jumper, clear; status        "Not homed: down runs onto the lower
-                                                        switch ..."; IDLE, homed=0
-    P7    down; status                                  runs at the homing-down speed onto the
-                                                        lower switch: "Lower limit: position
-                                                        zeroed, not homed", pos near 0, homed=0
+                                                        switch ..."; IDLE, homed=0 (after
+                                                        either form of P5's ERROR)
+    P7    down; status                                  the lever is already pressed (P5 ran
+                                                        past it), so the lift does not move:
+                                                        "Lower limit: position zeroed, not
+                                                        homed", pos 0, homed=0. If the switch
+                                                        reads open (limits=0,0), the lift runs
+                                                        at the homing-down speed onto it and
+                                                        zeroes there
     P8    up; status                                    homes first (up to the upper switch,
                                                         down to the lower one, to the soft
                                                         limit), then rises: homed=1
@@ -362,6 +377,20 @@ numbers each step prints: they measure the drift.
     P10   the same while rising from mid-travel,        "Upper switch pressed at <n>, over <t>
           pulling the upper switch's wire               below <top>: position kept"; plug it
                                                         back in
+    P14   home; speed 255; then goto <travel - 45>      no ERROR; the gotos stop at their
+          and goto 40 in turn, ten times (a slider      targets until the drift passes the
+          over the whole travel), then down; status     margin, then the rise ends "Upper switch:
+                                                        position <n> re-anchored to <travel>"
+                                                        (note how often); the down ends "Lower
+                                                        switch: position <n> re-zeroed" with n
+                                                        between about -75 and 0
+    P15   home; speed 255; then goto 2000 and goto      no ERROR, no re-anchor (no switch is
+          1000 in turn, twenty times (a slider in       met); the down ends "Lower switch:
+          mid-travel), then down; status                position <n> re-zeroed": n is the drift
+                                                        of the twenty rises, about -200 to -500
+                                                        if the drift is as on the lift (note
+                                                        it); 1.1.0 allows 40 plus a twentieth
+                                                        of the counted rise, about 1,090 here
 
 On the droid, through a WCB (the lift's console lines reach the WCB that sent
 the last command as [TERM:15] lines), with anything on the lift's path opened
@@ -378,4 +407,12 @@ guard=0; ;w15,#HLAG0 turns it off):
     P12   after a #HLD: ;w15,#HLQDliftdown              ;V,liftdown,1 every time
     P13   only if an ERROR "Lower switch did not        homed=0 after #HLX; the #HLD runs onto
           trigger" ever appears: ;w15,#HLX, ;w15,#HLQ,  the switch (limits=0,1); note the
-          ;w15,#HLD, ;w15,#HLQ                          position the ERROR stopped at
+          ;w15,#HLD, ;w15,#HLQ. Send #HLD first: the    position the ERROR stopped at. Then
+          lift is no longer homed, so a #HLU, #HLH or   ;w15,#HLH with the panel still open:
+          #HLG (even #HLG40) raises it to the upper     homed=1 again
+          switch to home before anything else
+    P16   ;w15,#HLH, ;w15,#HLV255, then ten times       no ERROR; the #HLQ after the #HLD shows
+          ;w15,#HLG2940 and ;w15,#HLG40 in turn (a      limits=0,1 and pos near 0
+          lift-height slider at its ends; 2940 needs a
+          travel of 2,980 or more), then ;w15,#HLD and
+          ;w15,#HLQ
