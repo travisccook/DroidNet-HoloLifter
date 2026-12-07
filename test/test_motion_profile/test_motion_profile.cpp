@@ -350,6 +350,51 @@ void test_a_dead_lower_switch_is_still_caught() {
   TEST_ASSERT_TRUE(lowerSwitchMissed(SWITCH_POS - 1000, SWITCH_POS, tol));
 }
 
+// A homed #HLD that runs onto the lower switch takes the switch as the
+// position reference again, as homing did: the drift never outlives a trip.
+void test_landing_on_the_lower_switch_rezeroes() {
+  const int32_t tol = driftTolerance(TRAVEL);
+  TEST_ASSERT_TRUE(rezeroAtLowerSwitch(true, -49, SWITCH_POS, tol));   // the drifted landings
+  TEST_ASSERT_TRUE(rezeroAtLowerSwitch(true, -23, SWITCH_POS, tol));
+  TEST_ASSERT_TRUE(rezeroAtLowerSwitch(true, SWITCH_POS, SWITCH_POS, tol));
+  TEST_ASSERT_TRUE(rezeroAtLowerSwitch(true, SWITCH_POS + tol, SWITCH_POS, tol));
+  // below the overrun line, the raw pin was already pressed (debouncing): the
+  // check let it land, so it counts
+  TEST_ASSERT_TRUE(rezeroAtLowerSwitch(true, SWITCH_POS - tol - 15, SWITCH_POS, tol));
+  TEST_ASSERT_TRUE(rezeroAtLowerSwitch(true, 90, 100, 40));             // measured from switchPos
+}
+
+// Pressed far above where homing found it: a broken or unplugged lower wire
+// (it reads pressed), not the switch. The position is kept.
+void test_lower_switch_pressed_far_above_keeps_the_position() {
+  const int32_t tol = driftTolerance(TRAVEL);
+  TEST_ASSERT_FALSE(rezeroAtLowerSwitch(true, SWITCH_POS + tol + 1, SWITCH_POS, tol));
+  TEST_ASSERT_FALSE(rezeroAtLowerSwitch(true, 1500, SWITCH_POS, tol));
+  TEST_ASSERT_FALSE(rezeroAtLowerSwitch(true, 141, 100, 40));
+}
+
+// A #HLD that starts on the switch (pressed before the move) meets no new
+// reference: the lift is where the last landing left it, coast included.
+void test_a_down_that_starts_on_the_switch_keeps_the_position() {
+  const int32_t tol = driftTolerance(TRAVEL);
+  TEST_ASSERT_FALSE(rezeroAtLowerSwitch(false, -8, SWITCH_POS, tol));
+  TEST_ASSERT_FALSE(rezeroAtLowerSwitch(false, -49, SWITCH_POS, tol));
+  TEST_ASSERT_FALSE(rezeroAtLowerSwitch(false, SWITCH_POS, SWITCH_POS, tol));
+}
+
+// 50 counts lost on every trip: with the re-zero no landing is ever more than
+// one trip's drift away, where without it the fourth trip crosses the line.
+void test_rezero_keeps_the_drift_to_one_trip() {
+  const int32_t tol = driftTolerance(TRAVEL), perTrip = 50;
+  int32_t onSwitch = SWITCH_POS;   // counted position where the lift last met the switch
+  for (int trip = 0; trip < 20; trip++) {
+    int32_t landing = onSwitch - perTrip;
+    TEST_ASSERT_FALSE(lowerSwitchMissed(landing, SWITCH_POS, tol));
+    onSwitch = rezeroAtLowerSwitch(true, landing, SWITCH_POS, tol) ? SWITCH_POS : landing;
+  }
+  TEST_ASSERT_TRUE(lowerSwitchMissed(SWITCH_POS - 4 * perTrip, SWITCH_POS, tol));
+}
+
 // A lower switch that never triggers (its signal shorted to GND reads "not
 // triggered"): the guard stops the move just past the overrun.
 void test_lower_switch_missed_only_past_the_overrun() {
@@ -432,6 +477,10 @@ int main(int, char**) {
   RUN_TEST(test_drift_tolerance_never_below_the_fixed_overrun);
   RUN_TEST(test_a_drifted_descent_is_not_a_missed_switch);
   RUN_TEST(test_a_dead_lower_switch_is_still_caught);
+  RUN_TEST(test_landing_on_the_lower_switch_rezeroes);
+  RUN_TEST(test_lower_switch_pressed_far_above_keeps_the_position);
+  RUN_TEST(test_a_down_that_starts_on_the_switch_keeps_the_position);
+  RUN_TEST(test_rezero_keeps_the_drift_to_one_trip);
   RUN_TEST(test_relative_move_clamped_to_soft_limit_ahead);
   RUN_TEST(test_relative_move_never_goes_the_other_way);
   return UNITY_END();

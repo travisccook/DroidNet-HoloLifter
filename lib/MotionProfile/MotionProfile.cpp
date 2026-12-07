@@ -43,6 +43,10 @@ int32_t driftTolerance(int32_t travel) {
   return (t > LOWER_SWITCH_OVERRUN_COUNTS) ? t : LOWER_SWITCH_OVERRUN_COUNTS;
 }
 
+bool rezeroAtLowerSwitch(bool ranOnto, int32_t position, int32_t switchPos, int32_t tolerance) {
+  return ranOnto && position <= switchPos + tolerance;
+}
+
 int32_t relativeTarget(int32_t position, int32_t delta, int32_t lower, int32_t upper) {
   int32_t target = position + delta;
   if (delta > 0) {

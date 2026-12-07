@@ -34,6 +34,7 @@ MotionController::MotionController(MotorControl& motor, Encoder& encoder,
       homed(false),
       upperLimitCalibrated(false), lowerLimitCalibrated(false),
       softLimitLower(0), softLimitUpper(10000), softLimitMargin(SOFT_LIMIT_MARGIN), homedTravel(0),
+      switchSeenOpen(false),
       motorMissing(false),
       restStopMs(0), restPos(0), restUpper(false), restLower(false),
       lastPositionTime(0), lastPosition(0) {
@@ -843,6 +844,7 @@ void MotionController::handleManualDown() {
         // Not homed: zero the position at the switch (homing's reference)
         // but stay un-homed; only the full homing sequence measures the
         // travel and sets the upper soft limit
+        int32_t pos = ENCODER_READ(encoder);
         if (!homed) {
             // Any encoder re-zero must also clear homingBackoffUnfinished (its
             // start is in the old frame); here an unfinished back-off means the
@@ -851,12 +853,27 @@ void MotionController::handleManualDown() {
             softLimitLower = HOME_OFFSET_COUNTS + softLimitMargin;
             lowerLimitCalibrated = true;
             DEBUG_PRINTLN(F("Lower limit: position zeroed, not homed"));
+        } else if (motionprofile::rezeroAtLowerSwitch(switchSeenOpen, pos, HOME_OFFSET_COUNTS,
+                                                      motionprofile::driftTolerance(homedTravel))) {
+            // Homed and ran onto the switch: it is the position reference, as
+            // in homing (which also zeroes at the debounced trigger, approached
+            // at this speed). Up moves count fewer counts than down moves, so
+            // without this the position read here fell on every trip (1.1.0)
+            ENCODER_WRITE(encoder, HOME_OFFSET_COUNTS);
+            homingBackoffUnfinished = false;  // homed: already false; a re-zero drops it anyway
+            Console.printf("Lower switch: position %ld re-zeroed\n", (long)pos);
+        } else if (switchSeenOpen) {
+            // Pressed far above where homing found it: a broken lower wire reads
+            // pressed, so this is no reference
+            Console.printf("Lower switch pressed at %ld, over %ld above home: position kept - check lower switch\n",
+                           (long)pos, (long)motionprofile::driftTolerance(homedTravel));
         }
 
         setState(IDLE);
         DEBUG_PRINTLN(F("Lower limit reached"));
         return;
     }
+    switchSeenOpen = true;  // the lower switch reads open on this pass
 
     // Homed: past the lower soft limit the lift runs on toward the switch.
     // Still not triggered well below where homing found it: the switch (or
@@ -1023,6 +1040,10 @@ void MotionController::setState(MotionState newState) {
         previousState = state;
         state = newState;
         stateStartTime = millis();
+
+        if (newState == MANUAL_UP || newState == MANUAL_DOWN) {
+            switchSeenOpen = false;  // not yet seen the switch ahead open in this move
+        }
 
         if (newState == IDLE || newState == STOPPED || newState == ERROR) {
             // Rest supervision: first stop re-send on the next tick

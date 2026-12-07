@@ -42,6 +42,21 @@ def function_body(text, name):
     return text[m.end():i - 1]
 
 
+def braced_block(text, start):
+    """The text between the first '{' at or after index `start` and its matching '}', or ""."""
+    i = text.find("{", start)
+    if i < 0:
+        return ""
+    depth, j = 1, i + 1
+    while depth and j < len(text):
+        if text[j] == "{":
+            depth += 1
+        elif text[j] == "}":
+            depth -= 1
+        j += 1
+    return text[i + 1:j - 1]
+
+
 class ManualDownEndsOnTheSwitch(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -77,6 +92,50 @@ class ManualDownEndsOnTheSwitch(unittest.TestCase):
         self.assertIsNotNone(m, "homed #HLD must enter ERROR when lowerSwitchMissed() and the raw pin is not pressed")
         self.assertLess(m.start(), self.down.find("setMotorSpeed("))
         self.assertGreater(m.start(), self.down.find("lowerLimit.isTriggered()"))
+
+
+class LandingRezeroes(unittest.TestCase):
+    """1.1.0: up moves count fewer counts than down moves, so the position read at
+    the lower switch fell on every trip. A homed #HLD that runs onto the switch sets
+    the position back to HOME_OFFSET_COUNTS there, as homing did."""
+
+    @classmethod
+    def setUpClass(cls):
+        with open(SRC, encoding="utf-8") as f:
+            cls.code = strip_comments(f.read())
+        cls.down = function_body(cls.code, "MotionController::handleManualDown") or ""
+        cls.landing = braced_block(cls.down, cls.down.find("lowerLimit.isTriggered()"))
+        cls.set_state = function_body(cls.code, "MotionController::setState") or ""
+
+    def test_a_homed_landing_rezeroes_before_going_idle(self):
+        m = re.search(r"motionprofile::rezeroAtLowerSwitch\(\s*switchSeenOpen\s*,\s*\w+\s*,\s*HOME_OFFSET_COUNTS\s*,"
+                      r"\s*motionprofile::driftTolerance\(\s*homedTravel\s*\)\s*\)\s*\)\s*\{",
+                      self.landing)
+        self.assertIsNotNone(m, "the landing must ask rezeroAtLowerSwitch() with the drift tolerance")
+        branch = braced_block(self.landing, m.start())
+        self.assertRegex(branch, r"ENCODER_WRITE\(\s*encoder\s*,\s*HOME_OFFSET_COUNTS\s*\)")
+        self.assertIn("Console.printf(", branch, "the correction is printed (one line)")
+        self.assertIn("homingBackoffUnfinished = false", branch, "a re-zero drops a back-off start in the old frame")
+        # before setState(IDLE): the rest supervision reads its baseline in the new frame
+        self.assertLess(self.landing.find("rezeroAtLowerSwitch("), self.landing.find("setState(IDLE)"))
+
+    def test_only_a_homed_landing_rezeroes_this_way(self):
+        # un-homed, the 1.0.3 zeroing stays (it zeroes wherever the switch stops it)
+        self.assertRegex(self.landing, r"if\s*\(\s*!\s*homed\s*\)\s*\{")
+        self.assertRegex(self.landing, r"else\s+if\s*\(\s*motionprofile::rezeroAtLowerSwitch\(")
+
+    def test_switch_seen_open_only_once_past_the_trigger_check(self):
+        # set on a pass where the switch read open, never in the landing block itself
+        seen = self.down.find("switchSeenOpen = true")
+        self.assertNotEqual(-1, seen)
+        self.assertNotIn("switchSeenOpen = true", self.landing)
+        self.assertGreater(seen, self.down.find("lowerLimit.isTriggered()"))
+        self.assertLess(seen, self.down.find("setMotorSpeed("))
+
+    def test_entering_a_manual_move_forgets_the_switch(self):
+        m = re.search(r"if\s*\(\s*newState\s*==\s*MANUAL_UP\s*\|\|\s*newState\s*==\s*MANUAL_DOWN\s*\)\s*\{"
+                      r"\s*switchSeenOpen\s*=\s*false\s*;", self.set_state)
+        self.assertIsNotNone(m, "setState() must clear switchSeenOpen when a manual move starts")
 
 
 class RelativeMovesNeverGoTheOtherWay(unittest.TestCase):

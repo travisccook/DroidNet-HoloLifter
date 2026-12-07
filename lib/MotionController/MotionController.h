@@ -271,6 +271,9 @@ private:
     int32_t softLimitUpper;   // Highest allowed position (upper switch - margin)
     int32_t softLimitMargin;  // Configurable margin from hard limits
     int32_t homedTravel;      // Switch-to-switch travel measured by homing (0 = not homed)
+    bool switchSeenOpen;      // The switch this manual move runs toward has read open during
+                              // the move (it ran onto the switch, not started on it); setState
+                              // clears it when MANUAL_UP or MANUAL_DOWN starts
 
     bool motorMissing;        // motorFault(): the driver never started
 

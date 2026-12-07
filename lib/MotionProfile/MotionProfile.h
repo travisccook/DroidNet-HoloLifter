@@ -43,6 +43,15 @@ bool lowerSwitchMissed(int32_t position, int32_t switchPos, int32_t maxOverrun);
 // for travel <= 0, not homed). A homed #HLD's maxOverrun (lowerSwitchMissed).
 int32_t driftTolerance(int32_t travel);
 
+// A homed #HLD has just stopped on the lower switch: whether to set the
+// position back to switchPos (where homing found the switch, the position
+// reference), so the drift never outlives a trip. Only when the move ran onto
+// the switch (ranOnto: it read open during this move; one that starts on the
+// switch meets no new reference) and the switch is not pressed more than
+// tolerance above switchPos (a broken lower wire reads pressed anywhere).
+// Any landing below switchPos counts: lowerSwitchMissed has let it land.
+bool rezeroAtLowerSwitch(bool ranOnto, int32_t position, int32_t switchPos, int32_t tolerance);
+
 // Target of a relative move by delta counts (> 0 up, < 0 down), clamped to
 // the soft limit ahead, and never behind the lift: a lift already past that
 // soft limit (a homed #HLD rests on the lower switch, below the lower soft
