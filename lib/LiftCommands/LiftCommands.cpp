@@ -1,4 +1,5 @@
 #include "LiftCommands.h"
+#include <inttypes.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -109,9 +110,11 @@ int formatReply(Cmd cmd, const Status& s, char* out, size_t outSize) {
     case Cmd::Q_POS:    n = snprintf(out, outSize, "#HL:POS %ld", (long)s.pos); break;
     case Cmd::Q_LIMITS: n = snprintf(out, outSize, "#HL:LIMITS upper=%d lower=%d", s.upper ? 1 : 0, s.lower ? 1 : 0); break;
     case Cmd::Q_ENC:    n = snprintf(out, outSize, "#HL:ENC %lld", (long long)s.enc); break;
-    case Cmd::Q_INFO:   n = snprintf(out, outSize, "#HL:INFO ver=%s board=ESP32ThingPlus slot=%s", s.fw, s.slot); break;
+    case Cmd::Q_INFO:   n = snprintf(out, outSize, "#HL:INFO ver=%s board=ESP32ThingPlus slot=%s guard=%u hw=%" PRIu32 " perm=%" PRIu32,
+                                s.fw, s.slot, (unsigned)s.guard, s.hw, s.perm);
+      break;
     case Cmd::Q_HELP:
-      n = snprintf(out, outSize, "#HL:HELP U D S H X G<pos> V<0-255> M<n> ON OF SAVE LOAD CFGRST R Q P L E I ? F1 F0 QD<var>[,<c>] Z<P|I|N|KS|KP|X|Q>");
+      n = snprintf(out, outSize, "#HL:HELP U D S H X G<pos> V<0-255> M<n> ON OF SAVE LOAD CFGRST R Q P L E I ? F1 F0 QD<var>[,<c>] A<n>,<s>,<var> AG<node> F1,<n> Z<P|I|N|KS|KP|X|Q>");
       break;
     default: return -1;
   }
@@ -159,7 +162,7 @@ bool parseDownQuery(const char* line, DownQuery& out) {
 
 bool isLiftDown(const Status& s) {
   bool driven = s.state == State::HOMING || s.state == State::MOVING ||
-                s.state == State::MOVING_UP || s.state == State::MOVING_DOWN;
+                s.state == State::MOVING_UP;
   // Both switches pressed is a wiring fault (NC switches: a broken wire or
   // lost GND reads pressed), never "down"
   return s.lower && !s.upper && !driven;

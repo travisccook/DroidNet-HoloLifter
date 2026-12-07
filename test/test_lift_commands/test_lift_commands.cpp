@@ -117,7 +117,7 @@ void test_value_replies() {
   formatReply(Cmd::Q_POS, sample(), out, sizeof(out));    TEST_ASSERT_EQUAL_STRING("#HL:POS 4520", out);
   formatReply(Cmd::Q_LIMITS, sample(), out, sizeof(out)); TEST_ASSERT_EQUAL_STRING("#HL:LIMITS upper=0 lower=1", out);
   formatReply(Cmd::Q_ENC, sample(), out, sizeof(out));    TEST_ASSERT_EQUAL_STRING("#HL:ENC 4521", out);
-  formatReply(Cmd::Q_INFO, sample(), out, sizeof(out));   TEST_ASSERT_EQUAL_STRING("#HL:INFO ver=2.0.0 board=ESP32ThingPlus slot=app0", out);
+  formatReply(Cmd::Q_INFO, sample(), out, sizeof(out));   TEST_ASSERT_EQUAL_STRING("#HL:INFO ver=2.0.0 board=ESP32ThingPlus slot=app0 guard=0 hw=0 perm=0", out);
   TEST_ASSERT_TRUE(formatReply(Cmd::Q_HELP, sample(), out, sizeof(out)) > 0);
 }
 
@@ -128,6 +128,7 @@ void test_every_reply_fits_one_mesh_command() {
   s.pos = -10000000; s.target = -10000000; s.enc = -9999999999LL;
   s.error = "an extremely long error message that goes on and on and on and on and on and on";
   s.fw = "10.20.30-rc1"; s.slot = "app1";
+  s.guard = 20; s.hw = s.perm = 4294967295u;
   const Cmd qs[] = {Cmd::Q_STATUS, Cmd::Q_POS, Cmd::Q_LIMITS, Cmd::Q_ENC, Cmd::Q_INFO, Cmd::Q_HELP};
   for (Cmd q : qs) {
     char out[200];
@@ -224,8 +225,8 @@ void test_down_query_prefix_and_the_other_queries() {
 void test_lift_is_down_only_on_the_switch_and_still() {
   Status s;
   s.lower = true;
-  const State still[] = {State::IDLE, State::STOPPED, State::ERROR};
-  const State driven[] = {State::HOMING, State::MOVING, State::MOVING_UP, State::MOVING_DOWN};
+  const State still[] = {State::IDLE, State::STOPPED, State::ERROR, State::MOVING_DOWN};
+  const State driven[] = {State::HOMING, State::MOVING, State::MOVING_UP};
   for (State st : still) { s.state = st; TEST_ASSERT_TRUE(isLiftDown(s)); }
   for (State st : driven) { s.state = st; TEST_ASSERT_FALSE(isLiftDown(s)); }
   s.lower = false;
@@ -257,6 +258,14 @@ void test_lift_is_not_down_when_both_switches_read_pressed() {
   for (State st : all) { s.state = st; TEST_ASSERT_FALSE(isLiftDown(s)); }
   s.upper = false; s.state = State::IDLE;
   TEST_ASSERT_TRUE(isLiftDown(s));
+}
+
+void test_lowering_onto_the_switch_counts_as_down() {            // 5.6, fix 1
+  Status s; s.state = State::MOVING_DOWN;
+  s.lower = true;                 TEST_ASSERT_TRUE(isLiftDown(s));
+  s.upper = true;                 TEST_ASSERT_FALSE(isLiftDown(s));   // both pressed: wiring fault
+  s.upper = false; s.lower = false; TEST_ASSERT_FALSE(isLiftDown(s));
+  s.state = State::HOMING; s.lower = true; TEST_ASSERT_FALSE(isLiftDown(s));
 }
 
 void test_down_answer_text() {
@@ -316,6 +325,22 @@ void test_every_accepted_down_query_answers_safely() {
   TEST_ASSERT_EQUAL(29, accepted);   // 32 printable non-alphanumerics, less ^ , and {
 }
 
+void test_info_reports_the_guard() {                              // 5.7: about 88 characters
+  Status s = sample(); s.fw = "1.1.0"; s.slot = "app0";
+  s.guard = 20; s.hw = 4294967295u; s.perm = 4294967295u;
+  char out[200];
+  TEST_ASSERT_EQUAL(88, formatReply(Cmd::Q_INFO, s, out, sizeof(out)));
+  TEST_ASSERT_EQUAL_STRING(
+    "#HL:INFO ver=1.1.0 board=ESP32ThingPlus slot=app0 guard=20 hw=4294967295 perm=4294967295", out);
+}
+
+void test_help_lists_the_guard_lines() {                          // 5.7: about 146 characters
+  char out[200];
+  TEST_ASSERT_EQUAL(146, formatReply(Cmd::Q_HELP, sample(), out, sizeof(out)));
+  TEST_ASSERT_EQUAL_STRING("#HL:HELP U D S H X G<pos> V<0-255> M<n> ON OF SAVE LOAD CFGRST R Q P L E I ? F1 F0 "
+                           "QD<var>[,<c>] A<n>,<s>,<var> AG<node> F1,<n> Z<P|I|N|KS|KP|X|Q>", out);
+}
+
 void test_help_lists_the_down_query() {
   char out[200];
   TEST_ASSERT_TRUE(formatReply(Cmd::Q_HELP, sample(), out, sizeof(out)) > 0);
@@ -349,5 +374,8 @@ int main(int, char**) {
   RUN_TEST(test_down_answer_refuses_a_bad_query_or_small_buffer);
   RUN_TEST(test_every_accepted_down_query_answers_safely);
   RUN_TEST(test_help_lists_the_down_query);
+  RUN_TEST(test_lowering_onto_the_switch_counts_as_down);
+  RUN_TEST(test_info_reports_the_guard);
+  RUN_TEST(test_help_lists_the_guard_lines);
   return UNITY_END();
 }

@@ -54,6 +54,9 @@ struct Status {
   const char* error = "";     // MotionController error message
   const char* fw = "";
   const char* slot = "";      // running OTA slot label, e.g. "app0"
+  uint8_t  guard = 0;         // lift guard node (0 = off)
+  uint32_t hw = 0;            // highest permission number ever seen
+  uint32_t perm = 0;          // the live permission's number, 0 when none
 };
 
 // Format the reply for a query command into out (no trailing CR; the WCB adds
@@ -86,7 +89,9 @@ bool parseDownQuery(const char* line, DownQuery& out);
 
 // True only when the lower limit switch reads pressed, the upper one does
 // not (both pressed is a wiring fault), and the motor is not being driven
-// (not HOMING, MOVING, MOVING_UP or MOVING_DOWN). Homing, STOPPED and ERROR
+// (not HOMING, MOVING or MOVING_UP). MOVING_DOWN counts like the still
+// states: a lift lowering onto its switch is down, and handleManualDown stops
+// the motor on the switch on its next update anyway. Homing, STOPPED and ERROR
 // do not matter on their own: the switch decides, so a lift that stops
 // short of it answers 0. A broken lower-switch wire reads pressed, so it
 // answers 1 wherever the lift is.
