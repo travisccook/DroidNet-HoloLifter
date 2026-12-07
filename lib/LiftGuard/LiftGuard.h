@@ -1,5 +1,6 @@
-// The lift guard's line grammar and texts (docs/SERIAL_COMMANDS.md): #HLAG<node>,
-// the grant and close-ask #HLA<n>,<s>,<var>[,<c>], and the numbered fan-on #HLF1,<n>.
+// The lift guard (docs/SERIAL_COMMANDS.md): the grammar and texts of #HLAG<node>,
+// the grant and close-ask #HLA<n>,<s>,<var>[,<c>] and the numbered fan-on #HLF1,<n>,
+// and the state they act on: the guard node, hw, the floors, the permission.
 // Pure C++: no Arduino headers, tested in the native env.
 #ifndef LIFT_GUARD_H
 #define LIFT_GUARD_H
@@ -27,10 +28,65 @@ bool parseGuardLine(const char* line, GuardLine& out);
 // Format "<c>V,<var>,<d>" (d 0-2) into out, no trailing CR. Length, or -1.
 int formatGuardAnswer(const DownQuery& q, uint8_t d, char* out, size_t outSize);
 
-class LiftGuard {  // the rest comes in Tasks 4 and 5
+// What the caller does with a line. DONE: a handled #HLAG (no run, no answer).
+enum class GuardAction : uint8_t { RUN, RUN_END_ONLY, REFUSE, ANSWER, DONE };
+
+struct GuardResult {
+  GuardAction action = GuardAction::RUN;
+  uint8_t     answer = 0;   // ANSWER: the <d> of "<c>V,<var>,<d>"
+  DownQuery   reply;        // ANSWER: the asker's <var> and <c>
+};
+
+// Where the guard node and hw are kept: NVS on the lift, a fake in tests.
+class GuardStore {
  public:
+  virtual ~GuardStore() = default;
+  virtual uint8_t  loadGuard() = 0;
+  virtual uint32_t loadHw() = 0;
+  virtual bool     saveGuard(uint8_t node) = 0;   // false: not saved
+  virtual bool     saveHw(uint32_t hw) = 0;
+};
+
+// The guard's state. A save comes before the change it records. A full end
+// ends the permission and sets each floor to the larger of itself and hw.
+class LiftGuard {
+ public:
+  explicit LiftGuard(GuardStore& store) : store_(store) {}
+  void begin();   // load; a stored guard above 20 reads as 0; floors = hw
+
+  // One normalized line from `sender` (0 = the lift's own console or hl).
+  GuardResult onLine(uint8_t sender, const char* line, const Status& s, uint32_t nowMs);
+  void end(uint32_t nowMs);                       // a full end from the lift itself
+  void endFrom(uint8_t sender, uint32_t nowMs);   // a full end; a mesh sender other than the
+                                                  // guard node, with the guard on, sets foreignStop
+
+  uint8_t  guardNode() const { return guard_; }
+  uint32_t hw() const { return hw_; }
+  uint32_t riseFloor() const { return riseFloor_; }
+  uint32_t fanFloor() const { return fanFloor_; }
+  uint32_t permN(uint32_t nowMs) const;   // 0 when none is live
+  bool     foreignStop() const { return foreignStop_; }
+
   // "#HL:REFUSED <line> node=<n>" into out; false if it does not fit.
   static bool formatRefused(const char* line, uint8_t sender, char* out, size_t n);
+
+ private:
+  bool fromGuard(uint8_t sender) const { return guard_ != 0 && sender == guard_; }
+  bool raiseHw(uint32_t n);   // false: the save failed and hw is unchanged
+  void fullEnd();
+  GuardResult setGuard(uint8_t node);
+  GuardResult grant(const GuardLine& g, const Status& s, uint32_t nowMs);
+  GuardResult closeAsk(const GuardLine& g, const Status& s);
+
+  GuardStore& store_;
+  uint8_t  guard_ = 0;
+  uint32_t hw_ = 0;
+  uint32_t riseFloor_ = 0;
+  uint32_t fanFloor_ = 0;
+  uint32_t permN_ = 0;   // the permission; 0: none
+  uint32_t grantedAt_ = 0;
+  uint32_t durationMs_ = 0;
+  bool     foreignStop_ = false;
 };
 
 }  // namespace lift

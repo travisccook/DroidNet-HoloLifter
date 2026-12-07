@@ -82,4 +82,105 @@ bool LiftGuard::formatRefused(const char* line, uint8_t sender, char* out, size_
   return w >= 0 && (size_t)w < n;
 }
 
+void LiftGuard::begin() {
+  guard_ = store_.loadGuard();
+  if (guard_ > GUARD_NODE_MAX) guard_ = 0;   // a damaged entry, or a later firmware's value
+  hw_ = store_.loadHw();
+  riseFloor_ = fanFloor_ = hw_;   // nothing accepted before a reboot counts after it
+  permN_ = 0;
+  foreignStop_ = false;
+}
+
+uint32_t LiftGuard::permN(uint32_t nowMs) const {
+  // Elapsed time, so the millis() wrap is harmless
+  return permN_ != 0 && (uint32_t)(nowMs - grantedAt_) < durationMs_ ? permN_ : 0;
+}
+
+void LiftGuard::fullEnd() {
+  permN_ = 0;
+  // Never lower a floor: one above hw is a close-ask whose save failed
+  if (riseFloor_ < hw_) riseFloor_ = hw_;
+  if (fanFloor_ < hw_) fanFloor_ = hw_;
+}
+
+void LiftGuard::end(uint32_t nowMs) { endFrom(0, nowMs); }
+
+void LiftGuard::endFrom(uint8_t sender, uint32_t /*nowMs*/) {
+  fullEnd();
+  if (guard_ != 0 && sender != 0 && sender != guard_) foreignStop_ = true;
+}
+
+bool LiftGuard::raiseHw(uint32_t n) {
+  if (n <= hw_) return true;   // nothing to write
+  if (!store_.saveHw(n)) return false;
+  hw_ = n;
+  return true;
+}
+
+GuardResult LiftGuard::setGuard(uint8_t node) {
+  GuardResult r;
+  r.action = GuardAction::DONE;
+  if (node == guard_ || !store_.saveGuard(node)) return r;
+  guard_ = node;
+  fullEnd();   // foreignStop stays: only the guard node's #HLQD clears it
+  return r;
+}
+
+// Judged in the answer's order: floor, live number, foreign stop, ERROR, save.
+GuardResult LiftGuard::grant(const GuardLine& g, const Status& s, uint32_t nowMs) {
+  GuardResult r;
+  r.action = GuardAction::ANSWER;
+  r.reply = g.q;
+  if (g.n <= riseFloor_ || g.n < permN_ || foreignStop_ || s.state == State::ERROR || !raiseHw(g.n)) return r;
+  permN_ = g.n;
+  grantedAt_ = nowMs;
+  durationMs_ = (uint32_t)g.s * 1000;
+  r.answer = 1;
+  return r;
+}
+
+// Raises hw (if it can), then riseFloor, then ends a permission numbered at or
+// below n, then answers. A failed save answers 0 with the rest applied in RAM.
+GuardResult LiftGuard::closeAsk(const GuardLine& g, const Status& s) {
+  GuardResult r;
+  r.action = GuardAction::ANSWER;
+  r.reply = g.q;
+  bool saved = raiseHw(g.n);
+  if (riseFloor_ < g.n) riseFloor_ = g.n;
+  if (permN_ <= g.n) permN_ = 0;
+  r.answer = saved && permN_ == 0 && isLiftDown(s) ? 1 : 0;
+  return r;
+}
+
+GuardResult LiftGuard::onLine(uint8_t sender, const char* line, const Status& s, uint32_t nowMs) {
+  if (permN_ != 0 && permN(nowMs) == 0) fullEnd();   // an expired permission ends first
+  GuardResult r;
+  GuardLine g;
+  if (parseGuardLine(line, g)) {
+    if (g.kind == GuardLine::Kind::SET_GUARD) return setGuard(g.node);
+    if (g.kind == GuardLine::Kind::FAN_ON) {
+      bool counts = sender == guard_ && fanFloor_ < g.n && g.n <= hw_;
+      if (guard_ != 0 && sender != 0 && !counts) r.action = GuardAction::REFUSE;
+      return r;
+    }
+    if (!fromGuard(sender)) {   // the guard is off, or another node asks
+      r.action = GuardAction::ANSWER;
+      r.answer = 2;
+      r.reply = g.q;
+      return r;
+    }
+    return g.kind == GuardLine::Kind::GRANT ? grant(g, s, nowMs) : closeAsk(g, s);
+  }
+  DownQuery q;
+  if (parseDownQuery(line, q)) {
+    if (fromGuard(sender)) foreignStop_ = false;
+    return r;
+  }
+  LiftCmd c;
+  if (parseLift(line, c) && (c.cmd == Cmd::STOP || c.cmd == Cmd::DOWN || c.cmd == Cmd::FAN_OFF)) {
+    endFrom(sender, nowMs);
+  }
+  return r;
+}
+
 }  // namespace lift
