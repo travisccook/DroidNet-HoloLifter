@@ -12,9 +12,10 @@
 #include "motion_config.h"  // motion constants (also used by the native tests)
 
 // ===== Firmware Version =====
-#define HOLOLIFTER_VERSION "1.0.3"   // #HLQD: "is the lift down?" answered into the asking WCB's variable;
-                                     // a homed #HLD runs on onto the lower switch
-#define HOLOLIFTER_DATE    "2026-12-04"
+#define HOLOLIFTER_VERSION "1.1.0"   // the lift guard: an opt-in refusal to rise without a fresh numbered
+                                     // permission from one node; #HLQD answers 1 for a lift lowering onto its
+                                     // switch; a repeated mesh #HLD while lowering is not run again
+#define HOLOLIFTER_DATE    "2026-12-06"
 
 // ===== Hardware Pin Assignments =====
 

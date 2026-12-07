@@ -5,7 +5,7 @@ droid's dome. It runs on a SparkFun ESP32 Thing Plus, drives a small geared
 motor with encoder feedback between two limit switches, and switches the
 holofan's power with a relay. It is a node (id 15, alias "HoloLifter") on Greg
 Hulette's WCB ESP-NOW mesh, so any droid controller wired to a WCB can move it
-with a line like `;wHoloLifter,#HLU`.
+with a line like `;wHoloLifter,#HLU` (with the guard on, below, only the guard node can send that).
 
 Its companion is [DroidNet-HoloFan](https://github.com/travisccook/DroidNet-HoloFan),
 replacement firmware that puts the holofan itself on the same mesh.
@@ -83,7 +83,16 @@ section 5.
 Firmware 1.0.3 adds #HLQD (below), and a homed #HLD now ends on the lower
 limit switch instead of at the soft limit just above it. It too has passed
 only the unit tests: not yet compiled for the board, run on the lift or
-tried with a WCB (docs/TESTING_PLAN.md, section 6).
+tried with a WCB (docs/TESTING_PLAN.md, section 6). Since then the `;V` form
+of #HLQD has answered a WCB on one lift; the `@` form has not been tried.
+
+Firmware 1.1.0 adds the lift guard (below), which is off by default. It has
+passed only the unit tests: not yet compiled for the board, run on the lift
+or tried with a WCB (docs/TESTING_PLAN.md, section 7). Coming from 1.0.2 with
+the guard off, you get 1.0.3's #HLQD and homed #HLD, plus two fixes: #HLQD
+answers 1 for a lift lowering onto its lower switch, and a mesh #HLD while the
+lift is already lowering is not run again. #HLI and #HL? answer with longer
+lines.
 
 ---
 
@@ -172,7 +181,8 @@ A move ends in an error if the motor stalls or the move takes longer than
 
 Holofan power:
 
-    #HLF1 / #HLF0   relay on / off
+    #HLF1 / #HLF0   relay on / off (with the guard on, #HLF1 only from the
+                    guard node, as #HLF1,<n> below)
 
 Settings (saved):
 
@@ -186,7 +196,7 @@ Queries:
     #HLQ  -> #HL:STATUS state=<s> pos=<n> target=<n> homed=<0|1> speed=<n> limits=<u>,<l> fan=<0|1>
     #HLP  -> #HL:POS <n>
     #HLL  -> #HL:LIMITS upper=<0|1> lower=<0|1>
-    #HLI  -> #HL:INFO ver=<firmware> board=ESP32ThingPlus slot=<app0|app1>
+    #HLI  -> #HL:INFO ver=<firmware> board=ESP32ThingPlus slot=<app0|app1> guard=<node> hw=<n> perm=<n|0>
     #HL?  -> #HL:HELP <one-line command list>
 
     #HLR            reboot (stops the lift first; homing is lost)
@@ -209,6 +219,23 @@ The limit switches are normally closed, so a broken lower-switch wire reads
 as pressed and #HLQD then answers 1 wherever the lift is, even raised.
 Before relying on it, raise the lift and check that #HLL shows lower=0
 (docs/SERIAL_COMMANDS.md, "#HLQD").
+
+Permission to rise (1.1.0, not yet tried on a lift; off until #HLAG<node>):
+
+    #HLAG<node>              node 1-20 is the only one that may start the lift
+                             upward or power the fan; 0 turns the guard off
+    #HLA<n>,<s>,<var>[,<c>]  grant permission n for s seconds (1-600);
+                             answers ;V,<var>,1 given, 0 not, 2 guard off or
+                             not the guard node
+    #HLA<n>,0,<var>[,<c>]    close-ask: 1 if the lift is down and no
+                             permission is left
+    #HLF1,<n>                fan on, numbered, from the guard node
+
+With the guard on, #HLU, #HLH, an upward #HLG and #HLF1 from any other node
+are refused and answered `#HL:REFUSED <line> node=<n>`. #HLS, #HLD, #HLF0 and
+the USB console are never refused. docs/SERIAL_COMMANDS.md, "Permission to
+rise", has the rest. If a check stops part-way, `;w15,#HLAG0` from any WCB
+turns the guard off.
 
 Node settings (saved):
 

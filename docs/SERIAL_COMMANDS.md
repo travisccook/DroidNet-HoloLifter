@@ -57,6 +57,8 @@ Motion (silent):
                     then continues up (#HLS during that homing cancels both;
                     a repeated #HLU during it does not start homing over)
     #HLD            move down onto the lower limit switch, or until a stop.
+                    A mesh #HLD while the lift is already lowering is not
+                    run again (1.1.0); it still ends the permission below.
                     Homed: slows down to the homing-down speed before the
                     lower soft limit and runs on at it until the lower
                     switch stops it (1.0.3; before, it stopped at the soft
@@ -131,8 +133,9 @@ Queries (reply):
     #HLP  -> #HL:POS <n>
     #HLL  -> #HL:LIMITS upper=<0|1> lower=<0|1>
     #HLE  -> #HL:ENC <raw encoder count>
-    #HLI  -> #HL:INFO ver=<firmware> board=ESP32ThingPlus slot=<app0|app1>
-    #HL?  -> #HL:HELP <one-line command list>
+    #HLI  -> #HL:INFO ver=<firmware> board=ESP32ThingPlus slot=<app0|app1> guard=<node> hw=<n> perm=<n|0>
+             (1.1.0; 88 characters at most)
+    #HL?  -> #HL:HELP <one-line command list> (1.1.0: ends with A<n>,<s>,<var> AG<node> F1,<n> before Z)
     #HLQD<var>[,<c>] -> <c>V,<var>,<0|1> to the asking WCB only (below)
 
 ### #HLQD: "is the lift down?" in a WCB variable
@@ -154,7 +157,9 @@ answer straight into a variable on the WCB that asked:
     d = 1             the lower limit switch reads pressed, the upper one
                       does not, and the motor is not being driven (state is
                       not HOMING, MOVING, MOVING_UP or MOVING_DOWN)
-    d = 0             anything else, including while the lift is lowering
+    d = 0             anything else (1.1.0: a lift still lowering but
+                      already on its lower switch, with the upper one
+                      not pressed, answers 1)
 
     controller -> WCB1:   ;wHoloLifter,#HLQDliftdown\r
     HoloLifter -> WCB1:   ;V,liftdown,1       (unicast, ACK and retry)
@@ -210,6 +215,86 @@ old 1:
 
 Not implemented: #HLC (calibrate). Fan playback commands (#HLFG, #HLFP, ...)
 go to the HoloFan node; the HoloLifter ignores them.
+
+### Permission to rise (the guard, 1.1.0)
+
+New in 1.1.0, and not yet tried on a lift (docs/TESTING_PLAN.md, section 7).
+The 1.0.3 note stands as it was: the `;V` form of #HLQD has answered a WCB
+on one lift; the `@` form has not been tried.
+
+The guard is off by default, and with it off the lift behaves as 1.0.3 does
+apart from the two fixes above. Turned on, the lift refuses to rise unless
+one chosen WCB, the guard node, has asked for it with a fresh, numbered,
+timed permission. The numbers only ever go up, so a late or repeated grant
+cannot raise the lift after a stop.
+
+    #HLAG<node>              node 0 to 20: the guard node; 0 turns the guard
+                             off. No answer. Kept over a reboot.
+    #HLA<n>,<s>,<var>[,<c>]  grant: permission number n (1 to 4294967295)
+                             for s seconds (1 to 600)
+    #HLA<n>,0,<var>[,<c>]    close-ask: is the lift down, and is no
+                             permission left to use?
+    #HLF1,<n>                fan on, numbered (n as above)
+
+n is plain digits: no sign, no space, no leading zero. <var> and <c> follow
+#HLQD's rules (<c> is ; when left out). A line outside these rules gets no
+answer, as with every malformed action.
+
+Each grant and close-ask answers the asking WCB, as #HLQD does: `<c>V,<var>,<d>`
+as an ensured unicast, printed on the console, never silenced by #HLZP0.
+
+    d = 1   grant: given (permission n is now live). Close-ask: the lift is
+            down on its lower switch and no permission is live after this
+            close-ask has ended any numbered at or below its own n
+    d = 0   grant: n is at or below the last number the lift has closed or
+            has seen (it will not rise on it), or older than the live
+            permission, or a stop from another WCB is waiting to be
+            cleared, or the lift is in ERROR, or the lift could not save
+            the number. Close-ask: anything else
+    d = 2   the guard is off, or the sender is not the guard node;
+            nothing changed
+
+    controller -> WCB2:   ;w15,#HLA1,120,c1,@
+    HoloLifter -> WCB2:   @V,c1,1       (unicast, ACK and retry)
+
+What ends a permission (every one also raises the floor below which a late
+grant cannot go live): #HLS, #HLD or #HLF0 from any sender; the console's
+`stop`, `down`, `relay off` and `holofan off` (also through `hl`); an ERROR;
+its time running out; a change of guard node; entering or leaving
+maintenance mode, a rejoin of the mesh and a reboot. A close-ask ends only a
+permission numbered at or below its own n. Landing on the switch does not
+end one by itself.
+
+What the gate refuses, with the guard on, from a mesh sender (nodes 1 to 20):
+#HLU, #HLH and an upward #HLG (the lift is not homed, or the target is above
+the position) run only from the guard node while a permission is live; a
+bare #HLF1 never runs; #HLF1,<n> runs only from the guard node, with n above
+the fan's last number and at or below the highest number the lift has
+seen. A refused line does nothing and is answered:
+
+    #HL:REFUSED <line> node=<n>
+
+as a broadcast reply (best effort; #HLZP0 silences it like any reply). The
+console prints `[guard] refused <line> from node <n>`.
+
+What the gate never touches: #HLD, #HLS, #HLF0, #HLX, a downward #HLG on a
+homed lift, every query, #HLQD, the settings words, #HLZ, #HLR, and every
+line typed on the lift's own USB console. The console is never checked: a
+move there prints `[guard] console move, not checked` when the guard is on.
+
+On the USB console:
+
+    guard                 show: guard=<node> hw=<n> perm=<n|0>
+    guard <1-20>          the same as #HLAG<node>, from the lift itself
+    guard off             the same as #HLAG0
+
+`hl #HLA1,10,v,@` prints `@V,v,2`: the console is never the guard node.
+
+What the lift keeps in flash: the guard node and hw, the highest number it
+has seen, which is written before a line that raises it takes effect or is
+answered (`[guard] save failed` is printed when a save fails). The live
+permission and the floors are not kept: after a reboot none is live, and
+both floors start at hw.
 
 ## HoloFan commands (node 16)
 
@@ -267,6 +352,9 @@ stop, reset, speed, margin, relay, ...) and adds:
                     keeps its case and spaces), and a command typed in
                     lower case is retried in upper case (the variable
                     name of #HLQD keeps its case, 1.0.3)
+
+    guard [<1-20>|off]  the lift guard (1.1.0, above): show it, set its
+                        node or turn it off
 
 A console line ends with CR, LF or CRLF. Lines are handled one per loop
 pass (about 10 ms), in the order received. `stop` leaves an ERROR in place,

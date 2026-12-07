@@ -16,6 +16,9 @@ environment and Unity:
     -------------------   ----------------------------------------------
     test_lift_commands    #HL parser and reply formatting; #HLQD's
                           parser, "down" decision and answer text
+    test_lift_guard       the guard (1.1.0): grammar, answers, permission,
+                          ends, gate, the two fixes, and the replay of
+                          test/fixtures/lift-guard-cases.json
     test_motion_profile   speed ramp before the stop point, margin load;
                           #HLD's run onto the lower switch, its overrun
                           check, relative-move targets
@@ -36,7 +39,12 @@ unicast (WcbNode::send(sender, text)), never as a broadcast and whatever
 #HLZP says. tools/test_motion_down.py does the same for
 lib/MotionController/MotionController.cpp: a #HLD ends on the lower switch
 (no stop at the lower soft limit), with the overrun check, and relative
-moves use the clamped target:
+moves use the clamped target. tools/test_holomesh_guard.py reads
+src/HoloMesh.cpp the same way and checks the guard's wiring: every line asks
+the guard first, a refusal is printed and broadcast, the guard's answers go out
+as #HLQD's do, every end that is not a line ends the permission, and NVS keeps
+the guard and hw. tools/test_gen_guard_cases.py checks the shared fixture and
+that the native suite's copy of it is what its generator writes:
 
     python3 -B -m unittest discover -s tools -p 'test_*.py'
 
@@ -82,9 +90,14 @@ serial console:
     M1    ?WDP,LIST on a WCB            the node is listed a few seconds after it boots
     M2    ;wHoloLifter,#HLQ             #HL:STATUS ... on every WCB broadcast-out port
     M3    ;w15,#HLQ                     the same reply (by node id)
-    M4    ;wHoloLifter,#HLU / #HLS      moves / stops; actions never reply
+    M4    ;wHoloLifter,#HLU / #HLS      moves / stops; actions never reply (with the
+                                        guard on, #HLU is refused from any WCB but
+                                        the guard node: send ;wHoloLifter,#HLAG0
+                                        first)
     M5    ;wHoloLifter,#HLZP0, #HLQ     no reply; #HLZP1 turns replies back on
-    M6    ;wHoloLifter,#HLF1 / #HLF0    fan power on / off
+    M6    ;wHoloLifter,#HLF1 / #HLF0    fan power on / off (with the guard on, #HLF1
+                                        is refused from any WCB but the guard node:
+                                        send ;wHoloLifter,#HLAG0 first)
     M7    ;wHoloLifter,#HLZQ            #HL:NODE ... with the link counters
 
 Replies are best-effort broadcasts: if one is missing, ask again before
@@ -222,3 +235,59 @@ opposite value first shows that the answer arrived:
           IF,liftdown=1, run after a separate one       is down on its switch; with the lift
           that set liftdown to 0, sent #HLD and asked   up or the lift switched off it stays
                                                         open
+
+## 7. Firmware 1.1.0: the guard, not yet tried on hardware
+
+1.1.0 adds the lift guard (docs/SERIAL_COMMANDS.md, "Permission to rise") and
+two fixes that are always on: a lift lowering onto its lower switch counts as
+down for #HLQD, and a mesh #HLD while the lift is already lowering is not run
+again. It has passed the native and Python tests only: it has not been run on
+the lift or with a WCB. Until each step below has been done, treat its EXPECT
+column as what the code is meant to do, not as a result. Start with `pio run`,
+then B1-B7 again.
+
+Over USB (`hl` prints what a WCB would be sent):
+
+    STEP  WHAT                                          EXPECT
+    ----  --------------------------------------------  ---------------------------------------
+    U1    guard                                         guard=0 hw=0 perm=0
+    U2    guard 2, then guard                           [guard] guard=2, then guard=2 hw=0 perm=0
+    U3    hl #HLA1,10,v,@                               @V,v,2 (the console is never the guard
+                                                        node)
+    U4    hl #HLU                                       the lift runs, and the console prints
+                                                        [guard] console move, not checked
+    U5    hl #HLAG2 from the console                    the same as U2: guard=2
+    U6    guard off, then guard                         guard=0 hw=0 perm=0
+
+Over the mesh, on any droid: the guard node is WCB 2, another WCB is WCB 1,
+and node 15 is the lift. Pie panels or anything else on the lift's path
+are locked first. The grants last 120 s so the lines can be typed, and the
+numbers assume hw=0 at the start. If a check stops part-way, send
+`;w15,#HLAG0` from any WCB before leaving the droid:
+
+    STEP  SEND                                          EXPECT
+    ----  --------------------------------------------  ---------------------------------------
+    LC1   from WCB 2: ;w15,#HLI                         ver=1.1.0 ... guard=0 hw=0 perm=0
+    LC2   from WCB 2: ;w15,#HLAG2, then ;w15,#HLI       guard=2
+    LC3   from WCB 1: ;w15,#HLU                         refused: #HL:REFUSED #HLU node=1
+    LC4   from WCB 2: ;w15,#HLQDq1,@ then               @V,c1,1
+          ;w15,#HLA1,120,c1,@; from WCB 1: ;w15,#HLH    refused; then from WCB 2:
+          from WCB 2: ;w15,#HLF1,1^;w15,#HLU            the fan comes on, the lift homes and
+                                                        rises
+    LC5   once up, from WCB 1: ;w15,#HLS; from          the lift stops; both lines refused
+          WCB 2: ;w15,#HLF1,1^;w15,#HLU
+    LC6   from WCB 2: ;w15,#HLA2,120,c2,@               @V,c2,0 (WCB 1's stop)
+          ;w15,#HLQDq2,@, ;w15,#HLA2,120,c3,@           @V,c3,1
+          from WCB 1: ;w15,#HLF0; from WCB 2:           the fan goes off; ;w15,#HLF1,2 refused
+    LC7   from WCB 2: ;w15,#HLD^;w15,#HLA2,0,c4,@       @V,c4,0; at the bottom,
+          then, at the bottom, ;w15,#HLA2,0,c5,@        @V,c5,1
+    LC8   from WCB 2: ;w15,#HLA2,120,c6,@, then         @V,c6,0; after the reboot hw=2;
+          ;w15,#HLR, ;w15,#HLI, ;w15,#HLA3,120,c7,@;   @V,c7,1; WCB 1's #HLD runs;
+          from WCB 1: ;w15,#HLD; from WCB 2: ;w15,#HLU  WCB 2's #HLU is refused
+    LC8b  from WCB 2: ;w15,#HLQDq9,@, ;w15,#HLA4,120,   @V,c8,1; once the lift is back on the
+          c8,@, ;w15,#HLZX1; then ;w15,#HLF1,4          mesh, #HLF1,4 is refused
+    LC9   from WCB 2: ;w15,#HLAG0, then ;w15,#HLI       guard=0
+
+The `@V` answers use the `@` command character. If no `@V` ever arrives,
+send each ask without `,@` and read the variable from the WCB (?VAR,GET)
+instead; the `@` form has not run on hardware.

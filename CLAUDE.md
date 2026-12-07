@@ -40,6 +40,7 @@ never flash it by cable.
     include/        config.h: pins, speeds, limits, version
     lib/            CommandParser LimitSwitch MotionController MotionProfile
                     MotorControl WcbArduino (Arduino adapters)
+                    LiftGuard (the guard: grammar, permission, gate; pure C++)
                     WcbCore NodeConfig MaintCore LiftCommands (shared, pure C++)
     test/           native Unity suites; i2c_scanner is on-hardware only
     tools/          check_private.py (pre-commit leak scan), hlcon.py (USB helper)
@@ -100,6 +101,12 @@ Red and black are motor power, not encoder power. Wrong wiring destroys parts.
 - Emergency stop (`stop` / `#HLS`) halts the motor at once (no ramp), is
   handled ahead of any queued command, and also cuts the holofan's power.
   It never clears an ERROR: only `clear` / `#HLX` does.
+- The guard (1.1.0, off until `#HLAG<node>`): with it on, only the guard node,
+  while a permission is live, starts an upward move (`#HLU`, `#HLH`, an upward
+  `#HLG`) or powers the fan (`#HLF1,<n>`); a bare `#HLF1` is refused. Stops,
+  downs and cuts (`#HLS`, `#HLD`, `#HLF0`) always act, and the USB console is
+  never checked. A permission ends on any stop, down, cut, ERROR, expiry,
+  guard change, maintenance or reboot.
 - Every move is watched for a stall and ends in ERROR after
   MOVEMENT_TIMEOUT_MS at the latest.
 - Maintenance mode disables the motor driver; limits, e-stop and the USB
@@ -112,7 +119,11 @@ Commands are `#HL<COMMAND>[<PARAM>]` terminated by `\r`, sent through a WCB as
 broadcast starting with `#HL:`; actions are silent even on error. The one
 exception is `#HLQD<var>[,<c>]`: its answer `<c>V,<var>,<0|1>` goes only to
 the asking WCB, as an ensured unicast (`WcbNode::send(sender, ...)`), to set
-that WCB's variable, and `#HLZP0` does not silence it. The `#HL`
+that WCB's variable, and `#HLZP0` does not silence it. The guard's lines
+(1.1.0, off by default) answer the same way: `#HLA<n>,<s>,<var>[,<c>]` and the
+close-ask `#HLA<n>,0,<var>[,<c>]` with `<c>V,<var>,<0|1|2>`, and `#HLAG<node>`
+and `#HLF1,<n>` with no answer; a line the guard refuses is answered with a
+broadcast `#HL:REFUSED <line> node=<n>`. The `#HL`
 prefix avoids the prefixes of other droid systems (@ MarcDuino, ? and ; WCB,
 <> Vocalizer, DT/S FlthyHPs, #LE JawaLite). The full reference is
 docs/SERIAL_COMMANDS.md; keep it, and README.md's list of everyday and

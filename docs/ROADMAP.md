@@ -75,6 +75,14 @@ lib/NodeConfig, lib/MaintCore, lib/LiftCommands) with this one.
   40 counts below where homing found it. All of it has run only in the
   native tests. Work through docs/TESTING_PLAN.md, section 6, on the lift.
 
+- Firmware 1.1.0 adds the lift guard: with it on, the lift refuses to rise
+  without a fresh numbered permission from one node (`#HLAG`, `#HLA`,
+  `#HLF1,<n>`), and two fixes: `#HLQD` answers 1 for a lift lowering onto its
+  switch, and a repeated mesh `#HLD` while lowering is not run again. It has
+  run only in the native tests. Work through docs/TESTING_PLAN.md, section 7,
+  on the lift.
+- Planned for 1.2: the lift's own reports and the encoder check.
+
 ## Possible later work (not planned)
 
 - Battery voltage monitoring

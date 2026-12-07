@@ -17,7 +17,9 @@ update either board after its one wired flash.
    (hololifter.local, holofan.local) with an _http._tcp service on port 80.
 
 HoloFan only, without the mesh: power-cycle the fan three times in a row,
-each time on for 2-10 s (e.g. #HLF0 / #HLF1 on the HoloLifter's relay). The
+each time on for 2-10 s (e.g. #HLF0 / #HLF1 on the HoloLifter's relay; with the guard on, a bare
+#HLF1 from a WCB is refused: clear it with #HLAG0, or use the console's
+`relay on`). The
 third boot enters maintenance on profile 1 (profile 2 if 1 is unset). Only
 power-on resets count, so brown-outs and software reboots never trigger it.
 Any boot that stays up for 10 s starts the count again (0.9.19: whatever its
