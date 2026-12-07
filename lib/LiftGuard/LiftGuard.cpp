@@ -104,7 +104,10 @@ void LiftGuard::fullEnd() {
 }
 
 void LiftGuard::tick(uint32_t nowMs, const Status& s) {
-  // A full end again ends nothing new and writes nothing
+  // ERROR ends on every pass while it lasts, not once: a lift in ERROR on its
+  // lower switch is down, so a close-ask answers 1, and its fan-on number is
+  // retired here before the fan-on can count. The fault has already cut the
+  // relay. A full end again ends nothing new and writes nothing.
   if (s.state == State::ERROR || (permN_ != 0 && permN(nowMs) == 0)) fullEnd();
 }
 

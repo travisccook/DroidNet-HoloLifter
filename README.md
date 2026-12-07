@@ -100,7 +100,9 @@ the lower switch fell on every trip, and 1.0.3's 40-count check stopped
 normal descents in ERROR, once leaving the lift just short of its switch
 with every later #HLD ending in the same ERROR at once. The drift is still
 there, but a homed #HLD or goto that runs onto the lower switch now re-zeroes
-the position there, a homed #HLU or goto that runs onto the upper switch
+the position there (only when the switch is pressed no more than 40 counts
+above home: higher up it is taken for a broken wire and the position is
+kept), a homed #HLU or goto that runs onto the upper switch
 re-anchors it, the check allows a twentieth of the travel (more after long
 runs of gotos that met neither switch), a stall below home with the switch
 open counts as the missed switch, and #HLX after "Lower switch did not
@@ -252,9 +254,11 @@ Permission to rise (1.1.0, not yet tried on a lift; off until #HLAG<node>):
 
 With the guard on, #HLU, #HLH, an upward #HLG and #HLF1 from any other node
 are refused and answered `#HL:REFUSED <line> node=<n>`. #HLS, #HLD, #HLF0 and
-the USB console are never refused. docs/SERIAL_COMMANDS.md, "Permission to
-rise", has the rest. If a check stops part-way, `;w15,#HLAG0` from any WCB
-turns the guard off.
+the USB console are never refused. While the lift is in ERROR it grants
+nothing and refuses every #HLF1,<n>, even after a close-ask it answered 1:
+clear the ERROR with #HLX, then ask again with a new number.
+docs/SERIAL_COMMANDS.md, "Permission to rise", has the rest. If a check
+stops part-way, `;w15,#HLAG0` from any WCB turns the guard off.
 
 Node settings (saved):
 

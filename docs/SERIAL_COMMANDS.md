@@ -313,9 +313,10 @@ drift carries that switch below home, never above it, so it does not grow
 with the rise as the allowance does, and a press at half height after a long
 run of gotos is never taken for home. The position is then kept, and the
 console prints "Lower switch pressed at <n>, over 40 above home: position
-kept - check lower switch" (or the upper switch's line, with the allowance). All these lines are console
-lines: on the mesh they reach only the WCB that last sent the lift a
-command, as remote-terminal lines (USB console, below).
+kept - check lower switch" (or the upper switch's line, with the
+allowance). All these lines are console lines: on the mesh they reach only
+the WCB that last sent the lift a command, as remote-terminal lines (USB
+console, below).
 
 ### Permission to rise (the guard, 1.1.0)
 
@@ -327,8 +328,8 @@ The guard is off by default, and with it off the lift behaves as 1.0.3 does
 apart from the two fixes above (#HLQD and a repeated mesh #HLD) and the
 counting-drift changes ("The counting drift" above). Turned on, the lift
 refuses to rise unless one chosen WCB, the guard node, has asked for it with
-a fresh, numbered, timed permission. The numbers only ever go up, so a late or repeated grant
-cannot raise the lift after a stop.
+a fresh, numbered, timed permission. The numbers only ever go up, so a late
+or repeated grant cannot raise the lift after a stop.
 
     #HLAG<node>              node 0 to 20: the guard node; 0 turns the guard
                              off. No answer. Kept over a reboot.
@@ -348,7 +349,8 @@ as an ensured unicast, printed on the console, never silenced by #HLZP0.
     d = 1   grant: given (permission n is now live; the live number given
             again runs s seconds from then). Close-ask: the lift is
             down on its lower switch and no permission is live after this
-            close-ask has ended any numbered at or below its own n
+            close-ask has ended any numbered at or below its own n (in
+            ERROR too: then the fan-on after it is refused, below)
     d = 0   grant: n is at or below the rise floor, or older than the live
             permission, or a stop from another WCB is waiting to be
             cleared, or the lift is in ERROR, or the lift could not save
@@ -369,6 +371,15 @@ its time running out; a change of guard node; entering or leaving
 maintenance mode, a rejoin of the mesh and a reboot. A close-ask ends only a
 permission numbered at or below its own n. Landing on the switch does not
 end one by itself.
+
+An ERROR ends it again on every pass of the loop while the ERROR lasts, and
+before every line (the fault has already cut the fan's power). So while the
+lift is in ERROR no grant is given and every #HLF1,<n> is refused, even one
+sent right after a close-ask the lift answered 1: a lift in ERROR resting on
+its lower switch is down, so the close-ask answers 1, but the next pass
+retires its number before the fan-on can use it. Clear the ERROR with #HLX
+first, then close-ask again with a new number; a number retired during the
+ERROR stays retired.
 
 What the gate refuses, with the guard on, from a mesh sender (nodes 1 to 20):
 #HLU, #HLH and an upward #HLG (the lift is not homed, or the target is above

@@ -84,8 +84,9 @@ lib/NodeConfig, lib/MaintCore, lib/LiftCommands) with this one.
 - 1.1.0 also allows for a counting drift seen on a lift (up moves count
   fewer encoder counts than down moves), so that a #HLD still lands on its
   switch: the position is re-zeroed where a homed #HLD (or goto) runs onto
-  the lower switch and re-anchored where a homed #HLU (or goto) runs onto the
-  upper one; the lower switch's overrun check allows a twentieth of the
+  the lower switch (only within a fixed 40 counts above home, so a broken
+  wire pressed higher up is never taken for home) and re-anchored where a
+  homed #HLU (or goto) runs onto the upper one; the lower switch's overrun check allows a twentieth of the
   travel, or more after long rises that met neither switch (gotos between
   the switches, a slider); a stall below home with the switch's pin open is
   the same fault; and #HLX after a missed lower switch drops homing. The

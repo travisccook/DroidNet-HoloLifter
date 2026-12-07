@@ -99,12 +99,17 @@ Red and black are motor power, not encoder power. Wrong wiring destroys parts.
   stop at the soft limits.
 - The encoder drifts a little on every rise, so the switches are the position
   reference: a homed `#HLD`, `#HLU` or goto that runs onto its switch
-  re-zeroes (lower) or re-anchors (upper) there. The lower switch re-zeroes
-  only within `LOWER_SWITCH_REZERO_ABOVE_COUNTS` (40) above home, never the
-  growing allowance: the drift carries it below home, and a press higher up
-  (a broken wire) keeps the position, so a raised lift never reads as home. `#HLX` after "Lower switch did
-  not trigger" drops homing, so the next `#HLD` runs onto the switch and
-  zeroes there; every other `#HLX` keeps homing.
+  re-zeroes (lower) or re-anchors (upper) there. The lower re-zero has a
+  fixed band of 40 counts above home (`LOWER_SWITCH_REZERO_ABOVE_COUNTS`,
+  include/motion_config.h): a press no more than 40 above where homing found
+  the switch re-zeroes, however far the lift has risen; never widen the band
+  to the growing allowance. The drift carries the lower switch below home,
+  never above it, and a press higher up (a broken or flickering wire reads
+  pressed) keeps the position, so a raised lift never reads as home and a
+  100-count bottom check on the position still catches it. Below home the
+  allowance decides. `#HLX` after "Lower switch did not trigger" (either
+  form) drops homing, so the next `#HLD` runs onto the switch and zeroes
+  there; every other `#HLX` keeps homing.
 - Limit switches are normally closed: LOW = not triggered, HIGH = triggered
   or wire broken. Check them every loop before driving the motor; a move
   toward a triggered switch stops.
@@ -117,7 +122,11 @@ Red and black are motor power, not encoder power. Wrong wiring destroys parts.
   number the last stop, down or cut retired); a bare `#HLF1` from a WCB is
   refused. Stops, downs and cuts (`#HLS`, `#HLD`, `#HLF0`) always act, and the
   USB console is never checked. A permission ends on any stop, down, cut,
-  ERROR, expiry, guard change, maintenance, rejoin or reboot.
+  ERROR, expiry, guard change, maintenance, rejoin or reboot. An ERROR ends
+  it again on every pass while it lasts (a fault already cuts the relay), so
+  nothing is granted and every `#HLF1,<n>` is refused until `#HLX` clears
+  it, even right after a close-ask answered 1 on the lower switch. Keep that:
+  the shared fixture's "ERROR every pass" case pins it.
 - Every move is watched for a stall and ends in ERROR after
   MOVEMENT_TIMEOUT_MS at the latest.
 - Maintenance mode disables the motor driver; limits, e-stop and the USB
