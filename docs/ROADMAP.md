@@ -81,6 +81,14 @@ lib/NodeConfig, lib/MaintCore, lib/LiftCommands) with this one.
   switch, and a repeated mesh `#HLD` while lowering is not run again. It has
   run only in the native tests. Work through docs/TESTING_PLAN.md, section 7,
   on the lift.
+- 1.1.0 also keeps a counting drift seen on a lift (up moves count fewer
+  encoder counts than down moves) from building up: the position is
+  re-zeroed where a homed #HLD lands on the lower switch and re-anchored
+  where a homed #HLU meets the upper one, the lower switch's overrun check
+  allows a twentieth of the travel, and #HLX after a missed lower switch
+  drops homing. docs/TESTING_PLAN.md, section 8. The drift's cause is still
+  to be found (the encoder is read with half-quadrature counting on the
+  hardware counter).
 - Planned for 1.2: the lift's own reports and the encoder check.
 
 ## Possible later work (not planned)

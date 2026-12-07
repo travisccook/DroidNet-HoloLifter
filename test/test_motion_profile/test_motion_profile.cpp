@@ -426,8 +426,8 @@ void test_after_the_clear_down_runs_onto_the_switch_and_up_homes_first() {
 // ---- A homed #HLU that runs onto the upper switch (1.1.0) --------------------
 // Raises from a drifted position met the upper switch 46-71 counts below where
 // homing found it (6-31 short of the soft limit), and the descent after each
-// counted the same as homing's travel. The switch is a reference too: there
-// the position becomes HOME_OFFSET_COUNTS + travel again.
+// counted within a few counts of homing's travel. The switch is a reference
+// too: there the position becomes HOME_OFFSET_COUNTS + travel again.
 
 static const int32_t TOP = SWITCH_POS + TRAVEL;   // where homing found the upper switch
 

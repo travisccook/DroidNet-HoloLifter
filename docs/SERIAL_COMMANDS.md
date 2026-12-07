@@ -55,7 +55,10 @@ Motion (silent):
     #HLU            move up to the upper soft limit (slowing down before it)
                     or until a stop; if not homed yet, runs homing first and
                     then continues up (#HLS during that homing cancels both;
-                    a repeated #HLU during it does not start homing over)
+                    a repeated #HLU during it does not start homing over).
+                    Homed, a #HLU that runs onto the upper switch sets the
+                    position to where homing found that switch (1.1.0,
+                    "The counting drift" below)
     #HLD            move down onto the lower limit switch, or until a stop.
                     A mesh #HLD while the lift is already lowering is not
                     run again (1.1.0); it still ends the permission below.
@@ -65,9 +68,14 @@ Motion (silent):
                     limit, short of the switch). If not homed yet, no
                     homing: it runs at the homing-down speed until the lower
                     switch stops it, zeroes the position there and stays
-                    un-homed. A homed #HLD whose lower switch has still not
-                    triggered 40 counts below where homing found it stops in
-                    ERROR (error=Lower_switch_did_not_trigger_-_check_lower_switch)
+                    un-homed. Homed, a #HLD that runs onto the lower switch
+                    zeroes the position there too (1.1.0). A homed #HLD
+                    whose lower switch has still not triggered a twentieth
+                    of the travel (at least 40 counts; about 150 on a lift
+                    of about 3,000) below where homing found it stops in
+                    ERROR (error=Lower_switch_did_not_trigger_-_check_lower_switch).
+                    1.0.3 allowed 40 counts, which normal descents overran
+                    ("The counting drift" below)
     #HLS            STOP now; also cuts holofan power (fail-safe). Handled
                     ahead of any queued command; moves (U, D, H, G) still
                     queued when it is handled are discarded. A WCB's retry
@@ -79,7 +87,15 @@ Motion (silent):
                     <pos>, checked against the soft limits homing just set
                     (out of range: refused with an ERROR line, the lift stays
                     put); #HLS during that homing cancels both
-    #HLX            clear an ERROR (e.g. after a stall); keeps homing.
+    #HLX            clear an ERROR (e.g. after a stall); keeps homing,
+                    except after "Lower switch did not trigger" (1.1.0):
+                    then the lift is no longer homed (#HLQ homed=0), so the
+                    next #HLD runs at the homing-down speed onto the lower
+                    switch and zeroes the position there, and #HLU, #HLH
+                    and #HLG home first. (1.0.3 kept homing: a lift that had
+                    stopped past the check's line, short of its switch,
+                    stopped in the same ERROR on every later #HLD without
+                    moving.)
                     Every move ends in ERROR if the motor stalls (no encoder
                     movement for 0.5 s) or runs longer than 30 s. "Motor
                     driver not found" cannot be cleared: fix the wiring and
@@ -87,7 +103,9 @@ Motion (silent):
 
 With the guard on (1.1.0, "Permission to rise" below), #HLU, #HLH and an
 upward #HLG from a WCB run only from the guard node while it holds a
-permission; #HLD, #HLS and #HLX always run.
+permission; #HLD, #HLS and #HLX always run. On a lift that is not homed
+(after a reboot, or after #HLX has cleared "Lower switch did not trigger")
+every #HLG counts as upward, since it homes going up first.
 
 New in 1.0.2, and not yet tried on a lift (docs/TESTING_PLAN.md, section 5):
 a repeated #HLU during homing, the ignored #HLS retry, #HLS leaving an ERROR
@@ -222,6 +240,46 @@ old 1:
 Not implemented: #HLC (calibrate). Fan playback commands (#HLFG, #HLFP, ...)
 go to the HoloFan node; the HoloLifter ignores them.
 
+### The counting drift (1.1.0)
+
+New in 1.1.0, and not yet tried on a lift (docs/TESTING_PLAN.md, section 8).
+
+On a lift running 1.0.3 at speed 255, up moves counted 25-50 fewer encoder
+counts than down moves over the same distance, so the position read at the
+lower switch fell by about that much on every trip. Raises met the upper
+switch below where homing had found it, and the 40-count check stopped most
+fast descents in ERROR with the switch pressed 45-50 counts below home; one
+stopped just short of its switch, and from there every #HLD stopped in the
+same ERROR without moving until a reboot. The cause of the drift is not
+known yet; 1.1.0 keeps it from building up and from stranding the lift:
+
+    landing      a homed #HLD that runs onto the lower switch sets the
+                 position to home (0) there, as homing does, and prints
+                 "Lower switch: position <n> re-zeroed" (n: the position
+                 just before, so the drift of that trip). A #HLD that starts
+                 on the switch changes nothing
+    top          a homed #HLU that runs onto the upper switch sets the
+                 position to home + the homed travel (where homing found that
+                 switch) and prints "Upper switch: position <n> re-anchored
+                 to <top>". Gotos and homing do not
+    the check    a homed #HLD stops in ERROR when the lower switch has not
+                 triggered a twentieth of the homed travel (at least 40
+                 counts) below home and the switch's pin still reads open;
+                 a switch whose signal is shorted to GND never reads pressed
+                 and is still caught there, and a lift driven onto its end
+                 stop first stops in ERROR "Motor stalled"
+    #HLX         after "Lower switch did not trigger", the lift is no longer
+                 homed (#HLX, above)
+
+A switch pressed far from where it should be is no reference: more than
+that tolerance above home at the lower switch, or below where homing found
+it at the upper one, is what a broken switch wire looks like (it reads
+pressed anywhere). The position is then kept, and the console prints
+"Lower switch pressed at <n>, over <t> above home: position kept - check
+lower switch" (or the upper switch's line). All these lines are console
+lines: on the mesh they reach only the WCB that last sent the lift a
+command, as remote-terminal lines (USB console, below).
+
 ### Permission to rise (the guard, 1.1.0)
 
 New in 1.1.0, and not yet tried on a lift (docs/TESTING_PLAN.md, section 7).
@@ -229,9 +287,10 @@ The 1.0.3 note stands as it was: the `;V` form of #HLQD has answered a WCB
 on one lift; the `@` form has not been tried.
 
 The guard is off by default, and with it off the lift behaves as 1.0.3 does
-apart from the two fixes above. Turned on, the lift refuses to rise unless
-one chosen WCB, the guard node, has asked for it with a fresh, numbered,
-timed permission. The numbers only ever go up, so a late or repeated grant
+apart from the two fixes above (#HLQD and a repeated mesh #HLD) and the
+counting-drift changes ("The counting drift" above). Turned on, the lift
+refuses to rise unless one chosen WCB, the guard node, has asked for it with
+a fresh, numbered, timed permission. The numbers only ever go up, so a late or repeated grant
 cannot raise the lift after a stop.
 
     #HLAG<node>              node 0 to 20: the guard node; 0 turns the guard

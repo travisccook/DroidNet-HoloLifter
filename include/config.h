@@ -14,8 +14,11 @@
 // ===== Firmware Version =====
 #define HOLOLIFTER_VERSION "1.1.0"   // the lift guard: an opt-in refusal to rise without a fresh numbered
                                      // permission from one node; #HLQD answers 1 for a lift lowering onto its
-                                     // switch; a repeated mesh #HLD while lowering is not run again
-#define HOLOLIFTER_DATE    "2026-12-06"
+                                     // switch; a repeated mesh #HLD while lowering is not run again; the
+                                     // counting drift: re-zero / re-anchor where a homed move meets its switch,
+                                     // an overrun check sized to the travel, #HLX after a missed lower switch
+                                     // drops homing
+#define HOLOLIFTER_DATE    "2026-12-07"
 
 // ===== Hardware Pin Assignments =====
 

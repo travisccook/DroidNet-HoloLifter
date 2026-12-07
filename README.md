@@ -94,6 +94,17 @@ homed #HLD, plus two fixes: #HLQD answers 1 for a lift lowering onto its
 lower switch, and a mesh #HLD while the lift is already lowering is not run
 again. #HLI and #HL? answer with longer lines.
 
+1.1.0 also deals with a counting drift seen on a lift running 1.0.3: up
+moves counted fewer encoder counts than down moves, so the position read at
+the lower switch fell on every trip, and 1.0.3's 40-count check stopped
+normal descents in ERROR, once leaving the lift just short of its switch
+with every later #HLD ending in the same ERROR at once. A homed #HLD that
+runs onto the lower switch now re-zeroes the position there, a homed #HLU
+that runs onto the upper switch re-anchors it, the check allows a twentieth
+of the travel, and #HLX after "Lower switch did not trigger" drops homing so
+the next #HLD can land. Not yet tried on the lift (docs/TESTING_PLAN.md,
+section 8; docs/SERIAL_COMMANDS.md, "The counting drift").
+
 ---
 
 ## Hardware
@@ -167,12 +178,16 @@ Motion:
     #HLU            move up to the soft limit, slowing before it
     #HLD            move down onto the lower limit switch, slowing before
                     the soft limit just above it (1.0.3; before, it
-                    stopped at that soft limit)
+                    stopped at that soft limit); homed, the position is
+                    set back to 0 on the switch (1.1.0)
     #HLS            stop now (also cuts the holofan's power); an error
                     stays an error
     #HLH            run homing
     #HLG<pos>       go to a position, in encoder counts
-    #HLX            clear an error (e.g. after a stall); keeps homing
+    #HLX            clear an error (e.g. after a stall); keeps homing, except
+                    after "Lower switch did not trigger": then the next #HLD
+                    runs to the lower switch and zeroes there, and #HLU homes
+                    first (1.1.0)
 
 The lift never homes by itself at power-up. The first #HLU or #HLG homes it
 first; #HLD before homing runs at homing speed down to the lower switch.
