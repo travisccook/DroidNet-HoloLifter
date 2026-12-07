@@ -87,9 +87,10 @@ tried with a WCB (docs/TESTING_PLAN.md, section 6). Since then the `;V` form
 of #HLQD has answered a WCB on one lift; the `@` form has not been tried.
 
 Firmware 1.1.0 adds the lift guard (below), which is off by default. It has
-been compiled for the board (release/) and has passed the unit tests, but it
-has not yet run on the lift or been tried with a WCB (docs/TESTING_PLAN.md,
-section 7). Coming from 1.0.2 with the guard off, you get 1.0.3's #HLQD and
+been compiled for the board (release/, with the counting-drift changes
+below; release/manifest.json names the commit it was built from) and has
+passed the unit tests, but it has not yet run on the lift or been tried
+with a WCB (docs/TESTING_PLAN.md, section 7). Coming from 1.0.2 with the guard off, you get 1.0.3's #HLQD and
 homed #HLD, plus two fixes: #HLQD answers 1 for a lift lowering onto its
 lower switch, and a mesh #HLD while the lift is already lowering is not run
 again. #HLI and #HL? answer with longer lines.

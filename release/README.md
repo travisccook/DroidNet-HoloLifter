@@ -1,6 +1,6 @@
 # HoloLifter firmware release
 
-Version 1.1.0, built from commit 877f4bc with pio run (pioarduino 55.03.312-1, Arduino-ESP32 3.3.12).
+Version 1.1.0, built from commit 6196856 with pio run (pioarduino 55.03.312-1, Arduino-ESP32 3.3.12).
 Not yet run on hardware (manifest.json: tested_on_hardware false).
 
     manifest.json    version, commit, and each file's name, size and SHA-256
@@ -8,8 +8,8 @@ Not yet run on hardware (manifest.json: tested_on_hardware false).
     hololifter.factory.bin whole flash image for offset 0x0 over USB (bootloader, partitions, app)
 
     FILE                     BYTES    SHA-256
-    hololifter.bin           1103344  153e89dd2a7d2ae96a49eb308c4ae972ca0cb9b7edfbd7ce34859da19e79d7f0
-    hololifter.factory.bin   1168880  af88f846ae10691a4e6eb7f8c2caa705ddc203b9e63d1fa1ef18bd3d3355f03e
+    hololifter.bin           1103344  558ae89c8c14c52318ca8f616861c4ab6566fcd38ab8a24a51284f462dd52222
+    hololifter.factory.bin   1168880  63df3cc963f930604a911c71281b6cf02f1b7f795760b46cde463148a7abe24c
 
 manifest.json is the file for a program to read: it names the OTA image
 (files.ota.file) and gives its size and SHA-256 to check before sending.
@@ -37,4 +37,4 @@ files as /opt/pio/... and the project's own files by relative paths:
 
     PLATFORMIO_BUILD_FLAGS="-fmacro-prefix-map=$HOME/.platformio=/opt/pio -fmacro-prefix-map=$PWD=." pio run
 
-Then `strings release/*.bin | grep /Users/` should print nothing.
+Then `strings release/*.bin | grep -E '/Users/|/private/'` should print nothing.
