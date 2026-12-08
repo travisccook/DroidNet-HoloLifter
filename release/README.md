@@ -1,7 +1,10 @@
 # HoloLifter firmware release
 
 Version 1.1.0, built from commit 6196856 with pio run (pioarduino 55.03.312-1, Arduino-ESP32 3.3.12).
-Not yet run on hardware (manifest.json: tested_on_hardware false).
+Checked on one lift in a droid, over the mesh, on 2026-12-08: docs/TESTING_PLAN.md
+section 7's LC1 to LC9 and LC8b passed, and section 8's droid steps P11, P12
+and P17 (manifest.json: tested_on_hardware true). The USB steps U1 to U6 have
+not been run.
 
     manifest.json    version, commit, and each file's name, size and SHA-256
     hololifter.bin   the application image: the one to send over Wi-Fi

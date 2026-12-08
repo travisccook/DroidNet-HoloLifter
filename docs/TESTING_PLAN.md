@@ -250,16 +250,17 @@ opposite value first shows that the answer arrived:
           that set liftdown to 0, sent #HLD and asked   up or the lift switched off it stays
                                                         open
 
-## 7. Firmware 1.1.0: the guard, not yet tried on hardware
+## 7. Firmware 1.1.0: the guard
 
 1.1.0 adds the lift guard (docs/SERIAL_COMMANDS.md, "Permission to rise") and
 two fixes that are always on: a lift lowering onto its lower switch counts as
 down for #HLQD, and a mesh #HLD while the lift is already lowering is not run
-again. Its changes for the counting drift have their own steps, section 8. It
-has passed the native and Python tests only: it has not been run on the lift
-or with a WCB. Until each step below has been done, treat its EXPECT column
-as what the code is meant to do, not as a result. Start with `pio run`, then
-B1-B7 again.
+again. Its changes for the counting drift have their own steps, section 8.
+On 2026-12-08 the mesh steps LC1 to LC9 and LC8b below passed on one lift in
+a droid, in order and each on its first try, from hw=0; the guard was off
+again at the end (guard=0 hw=4). The USB steps U1 to U6 have not been run:
+until they are, treat their EXPECT column as what the code is meant to do,
+not as a result. Start with `pio run`, then B1-B7 again.
 
 Over USB (`hl` prints what a WCB would be sent):
 
@@ -315,7 +316,8 @@ the droid:
 
 The `@V` answers use the `@` command character. If no `@V` ever arrives,
 send each ask without `,@` and read the variable from the WCB (?VAR,GET)
-instead; the `@` form has not run on hardware.
+instead. On 2026-12-08 every `@V` answer in LC1 to LC9 came in the `@` form,
+0.04 to 0.07 s after the ask.
 
 ## 8. Firmware 1.1.0: the counting drift, not yet tried on hardware
 
@@ -328,8 +330,11 @@ twentieth of the rise since the position was last set when that is more,
 before calling the lower switch missed, counts a stall below home with the
 switch's pin open as the same fault, and drops homing when #HLX clears that
 error. It has passed the native and Python tests only, and has been compiled
-for the board (release/). Until each step below has been done, treat its
-EXPECT column as what the code is meant to do, not as a result.
+for the board (release/). On 2026-12-08 the droid steps P11, P12 and P17
+passed on one lift in a droid: over ten cycles each the lift stopped on its
+lower switch between -2 and -5, with no creep. Until each other step below
+has been done, treat its EXPECT column as what the code is meant to do, not
+as a result.
 
 On the bench over USB (status, limits and the console lines). Note the
 numbers each step prints: they measure the drift.
