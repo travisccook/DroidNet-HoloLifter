@@ -7,6 +7,13 @@ the WCB mesh relay (README "Updates over the mesh", docs/RELAY_OTA_BENCH.md);
 on the lift this maintenance mode stays as the fallback until relay OTA has
 passed the bench, and is refused while a relay update holds the lift.
 
+This copy intentionally differs from DroidNet-HoloFan's: the paragraph above
+is the HoloLifter's, added with relay OTA (2026-12-12). A relay update holds
+the lift (motor driver off, lift commands refused), and #HLZX is refused during
+one, because leaving the mesh would strand the transfer. The rest of the file
+is unchanged; the HoloFan session may copy this paragraph, which is accurate
+for the fan too.
+
 ## Entering maintenance mode
 
 1. Store a Wi-Fi profile on the node (once): over the mesh with

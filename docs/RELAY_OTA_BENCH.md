@@ -116,6 +116,33 @@ CONFIG_APP_ROLLBACK_ENABLE=y) is on in the pioarduino 55.03.312-1 framework's
 sdkconfig (framework-arduinoespressif32-libs/esp32/sdkconfig). Step 4 still
 proves it on the board.
 
+## Booster follow-ups
+
+DroidNetSignalBooster tools/holofan_rollout.py (origin/main) updates the lift
+through maintenance mode. When its lift step moves to the relay, it needs these
+changes; they belong to the Booster, not this repo:
+
+- lift_ota(): replace `;w15,#HLZX<p>`, GET /api/info and POST /api/ota on
+  hololifter.local with `tools/mesh_ota_send.py --wcb <relay port> --target 15
+  <release>/manifest.json`. The manifest carries the SHA-256 and the marker, so the
+  separate sha256 argument can go, or be kept as a second check.
+- NEW_VERSION = "1.1.0" and ROLLBACK_VERSION = "1.0.3" are compared exactly, in
+  lift_ota (`new.get("ver") == expect_version`) and _info_problems
+  (`info.get("ver") == NEW_VERSION`). A lift now announces `<base>-<commit>`
+  (1.0.2-fd9a917 here; 1.1.0-<commit> once lift-guard adopts the stamp). Take the
+  expected version from the manifest's "version" field, or compare only the base
+  before the first "-".
+- _carries_version(data, v) checks `v + "\0"`: pass it the full version with the
+  commit; "1.1.0" alone no longer matches an image.
+- The manifest's confirm (`;w{target},#HLI`, expect `ver={version}(?:\s|$)`,
+  after 45 s) replaces the 45 s settle and the #HL:INFO poll.
+- The rollback image needs its own relay manifest:
+  `python3 tools/make_release.py --env esp32thing_plus_rollbacktest` writes
+  release/rollbacktest/.
+- BEGIN is refused while the lift moves, and mesh_ota_send.py does not retry a
+  refused BEGIN: the step must run with the lift idle (after any check that
+  moves it has stopped), and treat a refusal as "rerun when idle".
+
 ## After the bench
 
 When steps 1-5 pass, set tested_on_hardware to true in the next release's
