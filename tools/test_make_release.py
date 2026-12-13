@@ -45,6 +45,24 @@ class Version(unittest.TestCase):
         self.assertTrue(os.path.isfile(os.path.join(ROOT, "scripts", "build_version.py")))
 
 
+class Dirty(unittest.TestCase):
+    # release/ holds this script's own output: writing it must not make the next build "-dirty".
+    def test_release_outputs_do_not_count(self):
+        self.assertFalse(release.is_dirty(" M release/manifest.json\n?? release/rollbacktest/\n"))
+        self.assertFalse(release.is_dirty(""))
+
+    def test_source_changes_count(self):
+        self.assertTrue(release.is_dirty(" M src/main.cpp\n"))
+        self.assertTrue(release.is_dirty(" M release/manifest.json\n?? tools/new.py\n"))
+        self.assertTrue(release.is_dirty("?? releases.txt\n"))
+
+    def test_stamp_script_uses_the_same_rule(self):
+        with open(os.path.join(ROOT, "scripts", "build_version.py")) as f:
+            self.assertIn(":(exclude)release", f.read())
+        with open(os.path.join(ROOT, "tools", "make_release.py")) as f:
+            self.assertIn(":(exclude)release", f.read())
+
+
 class Image(unittest.TestCase):
     def test_marker_matches_the_firmware(self):
         with open(os.path.join(ROOT, "lib", "RelayOta", "RelayOtaCore.h")) as f:

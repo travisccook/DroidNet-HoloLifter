@@ -115,6 +115,20 @@ def build_manifest(image, version, commit, env=DEFAULT_ENV, factory=None):
     return m
 
 
+# release/ is this script's output, not a source: changes there never make a build "-dirty".
+# scripts/build_version.py stamps with the same pathspec.
+STATUS_ARGS = ("status", "--porcelain", "--", ".", ":(exclude)release")
+
+
+def is_dirty(porcelain):
+    """True if `git status --porcelain` lists a change outside release/."""
+    for line in porcelain.splitlines():
+        path = line[3:].strip().strip('"')
+        if path and path != "release" and not path.startswith("release/"):
+            return True
+    return False
+
+
 def _git(*args):
     return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True,
                           check=True).stdout.strip()
@@ -142,7 +156,7 @@ def main():
     with open(os.path.join(ROOT, "include", "config.h")) as f:
         base = read_version_base(f.read())
     commit = _git("rev-parse", "--short=7", "HEAD")   # as scripts/build_version.py stamps the build
-    if _git("status", "--porcelain"):
+    if is_dirty(_git(*STATUS_ARGS)):
         commit += "-dirty"
     try:
         version = full_version(base, commit)
