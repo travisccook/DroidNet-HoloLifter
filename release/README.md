@@ -1,6 +1,6 @@
 # HoloLifter firmware release
 
-Version 1.0.2-b63e26d, built from commit b63e26d with pio run (pioarduino 55.03.312-1, Arduino-ESP32 3.3.12).
+Version 1.0.2-cbeb4bb, built from commit cbeb4bb with pio run (pioarduino 55.03.312-1, Arduino-ESP32 3.3.12).
 The first build with updates over the mesh relay. Not yet run on hardware
 (manifest.json: tested_on_hardware false); docs/RELAY_OTA_BENCH.md is the
 bench checklist.

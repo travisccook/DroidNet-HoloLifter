@@ -1,7 +1,7 @@
 {
   "node": "HoloLifter",
-  "version": "1.0.2-b63e26d",
-  "built_from_commit": "b63e26d",
+  "version": "1.0.2-cbeb4bb",
+  "built_from_commit": "cbeb4bb",
   "env": "esp32thing_plus",
   "board": "esp32thing_plus",
   "chip_family": 0,
@@ -24,17 +24,17 @@
     "ota": {
       "file": "hololifter.bin",
       "size": 1105200,
-      "sha256": "b1b3b003fa81c6caa5fc74c90ced0361dc9f2c7e5e857a232d3a6f49a34918b2"
+      "sha256": "076ab33d942b08d834db44e1c7c7219b6780b87636a8076846a3fde8a4a5d10c"
     },
     "factory": {
       "file": "hololifter.factory.bin",
       "size": 1170736,
-      "sha256": "cff3f1b3265bb5bbf62778c105b3e41fd7e583e9e53a359115d16442ac5654ed"
+      "sha256": "335285a43db8db35ba724df9ce9b08aa1e3d458d0f82125f1297319b0548f867"
     }
   },
   "confirm": {
     "ask": ";w{target},#HLI",
-    "expect": "ver={version}\\b",
+    "expect": "ver={version}(?:\\s|$)",
     "after_s": 45,
     "tries": 4,
     "every_s": 10
