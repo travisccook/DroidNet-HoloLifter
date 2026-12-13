@@ -55,8 +55,9 @@ def check_marker_in_image(image):
 
 
 def check_version_in_image(image, version):
-    """The image must carry the version the manifest claims (the lift announces it)."""
-    if version.encode() not in image:
+    """The image must carry the version the manifest claims (the lift announces it), whole: a C
+    string ends in NUL, so 1.0.2-abc1234 does not match an image stamped 1.0.2-abc1234-dirty."""
+    if version.encode() + b"\0" not in image:
         raise ValueError(f"the image does not contain version {version}: it is a stale build "
                          "or was built from another commit. Rebuild it, then run this again.")
 
@@ -108,7 +109,7 @@ def build_manifest(image, version, commit, env=DEFAULT_ENV, factory=None):
     }
     if env == DEFAULT_ENV:
         # mesh_ota_send.py asks after END; #HL:INFO replies need "mesh reply on" (the default).
-        m["confirm"] = {"ask": ";w{target},#HLI", "expect": r"ver={version}\b",
+        m["confirm"] = {"ask": ";w{target},#HLI", "expect": r"ver={version}(?:\s|$)",
                         "after_s": 45, "tries": 4, "every_s": 10}
     if factory:
         m["files"]["factory"] = _file_entry("hololifter" + suffix(env) + ".factory.bin", factory)

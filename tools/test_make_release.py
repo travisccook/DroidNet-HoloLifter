@@ -80,7 +80,12 @@ class Image(unittest.TestCase):
     def test_image_without_version_refused(self):
         with self.assertRaises(ValueError):
             release.check_version_in_image(b"1.0.2-0000000", "1.0.2-abc1234")
-        release.check_version_in_image(b"..1.0.2-abc1234..", "1.0.2-abc1234")
+        release.check_version_in_image(b"..1.0.2-abc1234\0..", "1.0.2-abc1234")
+
+    def test_dirty_image_does_not_pass_as_clean(self):
+        # Built with edits, then `git checkout .`: the image says -dirty, the tree is clean.
+        with self.assertRaises(ValueError):
+            release.check_version_in_image(b"..1.0.2-abc1234-dirty\0..", "1.0.2-abc1234")
 
 
 class Manifest(unittest.TestCase):
@@ -110,7 +115,8 @@ class Manifest(unittest.TestCase):
         # tools/mesh_ota_send.py: after END, ask; a match must come after the 30 s trial.
         c = release.build_manifest(self.IMG, "1.0.2-abc1234", "abc1234")["confirm"]
         self.assertEqual(c["ask"], ";w{target},#HLI")
-        self.assertEqual(c["expect"], r"ver={version}\b")
+        self.assertNotRegex("#HL:INFO ver=1.0.2-abc1234-dirty board=x",
+                            c["expect"].replace("{version}", re.escape("1.0.2-abc1234")))
         self.assertGreaterEqual(c["after_s"], 40)
         reply = "#HL:INFO ver=1.0.2-abc1234 board=ESP32ThingPlus slot=app1"
         self.assertRegex(reply, c["expect"].replace("{version}", re.escape("1.0.2-abc1234")))

@@ -93,4 +93,12 @@ class OtaLock {
   std::atomic<uint8_t> state_{FREE};
 };
 
+// The loop's motorRestore for OtaLock::service: stop any motion before the driver comes back on,
+// as the return from maintenance mode does. (No move can start while locked; this is the backstop.)
+template <class Stop, class Restore>
+void releaseLift(bool moving, Stop stopMotion, Restore motorRestore) {
+  if (moving) stopMotion();
+  motorRestore();
+}
+
 }  // namespace relayota

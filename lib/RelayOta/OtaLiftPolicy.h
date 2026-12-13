@@ -15,16 +15,23 @@ namespace relayota {
 constexpr const char* REFUSAL_UPDATING = "updating";
 
 // A mesh (or "hl" bench) #HL command: the refusal reason, or nullptr if it may run.
+// Fails closed: only the commands listed as safe run, and the switch has no default, so a
+// command added to the shared lib/LiftCommands is refused here and flagged by -Wswitch.
 inline const char* meshRefusal(lift::Cmd c, bool updating) {
   if (!updating) return nullptr;
   switch (c) {
+    case lift::Cmd::STOP: case lift::Cmd::MOTOR_OFF: case lift::Cmd::FAN_ON: case lift::Cmd::FAN_OFF:
+    case lift::Cmd::REBOOT:
+    case lift::Cmd::Q_STATUS: case lift::Cmd::Q_POS: case lift::Cmd::Q_LIMITS: case lift::Cmd::Q_ENC:
+    case lift::Cmd::Q_INFO: case lift::Cmd::Q_HELP:
+      return nullptr;
+    case lift::Cmd::NONE:
     case lift::Cmd::UP: case lift::Cmd::DOWN: case lift::Cmd::HOME: case lift::Cmd::GOTO:
     case lift::Cmd::CLEAR: case lift::Cmd::MOTOR_ON: case lift::Cmd::SPEED: case lift::Cmd::MARGIN:
     case lift::Cmd::SAVE: case lift::Cmd::LOAD: case lift::Cmd::CFG_RESET:
       return REFUSAL_UPDATING;
-    default:
-      return nullptr;
   }
+  return REFUSAL_UPDATING;
 }
 
 // A USB console command word (src/main.cpp). `hasArg`: it has an argument, which turns

@@ -55,6 +55,13 @@ void test_usb_console() {
   TEST_ASSERT_NULL(usbRefusal(nullptr, false, true));
 }
 
+// Fail closed: a command this policy does not know (one added to the shared lib/LiftCommands
+// later) is refused during an update, never let through.
+void test_unknown_command_refused() {
+  TEST_ASSERT_EQUAL_STRING("updating", meshRefusal((Cmd)999, true));
+  TEST_ASSERT_EQUAL_STRING("updating", meshRefusal(Cmd::NONE, true));
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_move_refused_with_reason_updating);
@@ -62,5 +69,6 @@ int main(int, char**) {
   RUN_TEST(test_stop_queries_and_safe_commands_allowed);
   RUN_TEST(test_nothing_refused_without_an_update);
   RUN_TEST(test_usb_console);
+  RUN_TEST(test_unknown_command_refused);
   return UNITY_END();
 }

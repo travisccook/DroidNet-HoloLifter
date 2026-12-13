@@ -306,7 +306,9 @@ bool holoMeshTakeStop() {
 // the lift is idle and on the mesh, with the motor driver off for the whole transfer.
 static void relayOtaService() {
   bool safe = !motion.isMoving() && s_maint.state() == maint::State::MESH;
-  switch (relayotatask::service(safe, [] { motor.maintDisable(); }, [] { motor.maintRestore(); })) {
+  switch (relayotatask::service(safe, [] { motor.maintDisable(); }, [] {
+    relayota::releaseLift(motion.isMoving(), [] { motion.stop(); }, [] { motor.maintRestore(); });
+  })) {
     case relayota::OtaLock::Event::GRANTED:
       Console.println(F("[ota] update over the mesh started: motor driver off, lift commands refused"));
       break;

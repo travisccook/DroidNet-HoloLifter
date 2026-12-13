@@ -471,6 +471,18 @@ void test_lock_busy_while_releasing() {
   TEST_ASSERT_EQUAL((int)OtaLock::Ask::ASKED, (int)l.ask());   // ...then the new ask goes through
 }
 
+// Handing the lift back: any motion is stopped before the motor driver comes back on.
+void test_release_lift_stops_motion_first() {
+  int order = 0, stopAt = 0, restoreAt = 0;
+  releaseLift(true, [&] { stopAt = ++order; }, [&] { restoreAt = ++order; });
+  TEST_ASSERT_EQUAL(1, stopAt);
+  TEST_ASSERT_EQUAL(2, restoreAt);
+  order = stopAt = restoreAt = 0;
+  releaseLift(false, [&] { stopAt = ++order; }, [&] { restoreAt = ++order; });
+  TEST_ASSERT_EQUAL(0, stopAt);
+  TEST_ASSERT_EQUAL(1, restoreAt);
+}
+
 void test_lock_answer_waits_while_pending() {
   OtaLock l;
   l.ask();
@@ -524,5 +536,6 @@ int main(int, char**) {
   RUN_TEST(test_lock_withdraw_after_grant_fails);
   RUN_TEST(test_lock_busy_while_releasing);
   RUN_TEST(test_lock_answer_waits_while_pending);
+  RUN_TEST(test_release_lift_stops_motion_first);
   return UNITY_END();
 }
