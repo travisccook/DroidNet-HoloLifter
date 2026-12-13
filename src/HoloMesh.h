@@ -15,6 +15,9 @@ void holoMeshSetup();
 void holoMeshLoop();
 // True once if a mesh #HLS arrived since the last call (set on the radio task).
 bool holoMeshTakeStop();
+// True while a firmware update over the mesh relay holds the lift
+// (lib/WcbArduino/RelayOtaTask).
+bool relayOtaActive();
 // USB "mesh ..." console command; `rawLine` keeps its original case.
 void holoMeshUsb(const char* rawLine);
 // USB "hl <#HL...>" bench command: dispatch as if from the mesh, print the

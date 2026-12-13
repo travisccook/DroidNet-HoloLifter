@@ -56,6 +56,14 @@ constexpr bool isOtaFrameLength(int len) {
   return len == (int)sizeof(CtrlPkt) || len == (int)sizeof(DataPkt);
 }
 
+// What the radio hook takes off the ESP-NOW receive callback: an OTA-sized frame whose packetType
+// (byte 40 in both structs) is an OTA type. Everything else goes on to WcbNode::ingest.
+inline bool isRelayOtaFrame(const uint8_t* data, int len) {
+  return data && isOtaFrameLength(len) && data[40] >= PT_BEGIN && data[40] <= PT_ABORT;
+}
+static_assert(__builtin_offsetof(CtrlPkt, packetType) == 40 && __builtin_offsetof(DataPkt, packetType) == 40,
+              "isRelayOtaFrame reads packetType at byte 40");
+
 struct Reply {
   bool    send;     // send `ack` to ack.targetWCB (the relay)
   CtrlPkt ack;

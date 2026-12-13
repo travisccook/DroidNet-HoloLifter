@@ -12,6 +12,8 @@
 #include "MotionProfile.h"
 #include "MotorControl.h"
 #include "NodeConfig.h"
+#include "RelayOtaCore.h"
+#include "RelayOtaTask.h"
 #include "TermTee.h"
 #include "ValidityGate.h"
 #include "WcbNode.h"
@@ -240,6 +242,10 @@ void holoMeshSetup() {
   esp_ota_img_states_t st = ESP_OTA_IMG_UNDEFINED;
   bool pending = run && esp_ota_get_state_partition(run, &st) == ESP_OK && st == ESP_OTA_IMG_PENDING_VERIFY;
 
+  // Every image, the rollback-test one included, must carry the marker: the relay refuses an
+  // image without it at END. Printing it keeps it linked even where the OTA code is not.
+  Console.printf("[ota] slot %s, image %s\n", s_slot, relayota::IMAGE_MARKER);
+
   configstore::load(s_cfg, DEFAULT_ID, DEFAULT_ALIAS);
   s_radioCfg = s_cfg;
   s_gate.begin(pending, s_cfg.password[0] != '\0', false, millis());
@@ -267,6 +273,7 @@ void holoMeshSetup() {
   strncpy(wc.identity.hwRev, "ThingPlus", sizeof(wc.identity.hwRev) - 1);
   strncpy(wc.identity.caps, "lift.motor holo.power", sizeof(wc.identity.caps) - 1);
   s_node.setPeekHook(onPeek, nullptr);                // before begin(): ingest reads it unlocked
+  relayotatask::start(s_radioCfg);                    // before the radio: it installs the frame tap
   if (!radioStart() || !s_node.begin(wc, s_radio)) {
     Console.println(F("[mesh] start FAILED (see messages above)"));
     return;
@@ -277,6 +284,8 @@ void holoMeshSetup() {
 }
 
 static bool s_purgeMoves = false;   // a mesh #HLS fired: discard moves queued before it
+
+bool relayOtaActive() { return relayotatask::active(); }
 
 bool holoMeshTakeStop() {
   bool stop = s_stop.exchange(false, std::memory_order_acq_rel);

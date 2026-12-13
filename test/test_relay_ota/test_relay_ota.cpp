@@ -340,12 +340,32 @@ void test_frame_length_filter() {
   TEST_ASSERT_TRUE(!isOtaFrameLength(242) && !isOtaFrameLength(244) && !isOtaFrameLength(252) && !isOtaFrameLength(-1));
 }
 
+// The radio hook takes a frame only if it is OTA-sized AND carries an OTA packet type (20-24);
+// everything else still reaches WcbNode::ingest.
+void test_relay_frame_filter() {
+  uint8_t buf[252]; memset(buf, 0, sizeof buf);
+  for (uint8_t t = PT_BEGIN; t <= PT_ABORT; t++) {
+    buf[40] = t;
+    TEST_ASSERT_TRUE_MESSAGE(isRelayOtaFrame(buf, 55), "control length, OTA type");
+    TEST_ASSERT_TRUE_MESSAGE(isRelayOtaFrame(buf, 243), "data length, OTA type");
+  }
+  buf[40] = 7;  TEST_ASSERT_FALSE(isRelayOtaFrame(buf, 55));
+  buf[40] = 19; TEST_ASSERT_FALSE(isRelayOtaFrame(buf, 243));
+  buf[40] = 25; TEST_ASSERT_FALSE(isRelayOtaFrame(buf, 55));
+  buf[40] = PT_BEGIN;
+  TEST_ASSERT_FALSE(isRelayOtaFrame(buf, 252));   // a WCB ETM frame, whatever byte 40 holds
+  TEST_ASSERT_FALSE(isRelayOtaFrame(buf, 54));
+  TEST_ASSERT_FALSE(isRelayOtaFrame(buf, 0));
+  TEST_ASSERT_FALSE(isRelayOtaFrame(nullptr, 55));
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_touch_restarts_idle_window);
   RUN_TEST(test_end_mismatched_session_offset_zero);
   RUN_TEST(test_abort_other_session_ignored);
   RUN_TEST(test_frame_length_filter);
+  RUN_TEST(test_relay_frame_filter);
   RUN_TEST(test_marker_constant);
   RUN_TEST(test_end_without_marker_refused);
   RUN_TEST(test_end_other_boards_marker_refused);
