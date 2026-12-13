@@ -67,3 +67,6 @@ Desktop.ini
 *.log
 serial_output.txt
 __pycache__/
+
+# Bench-only rollback-test image (tools/make_release.py --env esp32thing_plus_rollbacktest)
+release/rollbacktest/

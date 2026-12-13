@@ -12,7 +12,14 @@
 #include "motion_config.h"  // motion constants (also used by the native tests)
 
 // ===== Firmware Version =====
-#define HOLOLIFTER_VERSION "1.0.2"   // code-review fixes (console CRLF, #HLS retries, stall/timeout, OTA validity)
+#define HOLOLIFTER_VERSION_BASE "1.0.2"   // code-review fixes (console CRLF, #HLS retries, stall/timeout, OTA validity)
+// The version the lift announces is the base plus the commit it was built from, as
+// scripts/build_version.py stamps it ("-dirty" for an uncommitted tree), so two builds never share
+// one; tools/make_release.py checks that the image carries it.
+#ifndef HOLOLIFTER_COMMIT
+#define HOLOLIFTER_COMMIT "unknown"
+#endif
+#define HOLOLIFTER_VERSION HOLOLIFTER_VERSION_BASE "-" HOLOLIFTER_COMMIT
 #define HOLOLIFTER_DATE    "2026-11-16"
 
 // ===== Hardware Pin Assignments =====

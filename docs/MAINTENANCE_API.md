@@ -1,8 +1,11 @@
 # Maintenance mode HTTP API (contract for DroidNet and other uploaders)
 
 Shared by DroidNet-HoloLifter and DroidNet-HoloFan; the fan-only parts (clips,
-uploads) apply to the fan. Both nodes implement it. This is the only way to
-update either board after its one wired flash.
+uploads) apply to the fan. Both nodes implement it. It is the HoloFan's only
+way to update after its one wired flash. The HoloLifter also takes updates over
+the WCB mesh relay (README "Updates over the mesh", docs/RELAY_OTA_BENCH.md);
+on the lift this maintenance mode stays as the fallback until relay OTA has
+passed the bench, and is refused while a relay update holds the lift.
 
 ## Entering maintenance mode
 

@@ -109,7 +109,8 @@ ESP-NOW v2.
     pio run -t upload        flash over USB
     pio device monitor       USB console, 115200 baud
 
-The first flash is over USB. After that, updates can go over Wi-Fi (below).
+The first flash is over USB. After that, updates go over the mesh from the
+SignalBooster (below), or over Wi-Fi as a fallback.
 
 ---
 
@@ -204,7 +205,27 @@ The full reference, with every reply field and the USB console, is
 
 ---
 
-## Updates over Wi-Fi
+## Updates over the mesh (relay OTA)
+
+A lift that runs a build with relay OTA takes updates over the WCB mesh, the
+same way as every DroidNet ESP32 board: a WCB relays the image by ESP-NOW with
+the WCB firmware's own OTA packets. (A lift on an older build gets its first
+relay-OTA build over Wi-Fi, below.) On the SignalBooster:
+
+    python3 tools/mesh_ota_send.py --wcb <port> --target 15 release/manifest.json
+
+(--target is the lift's WCB number, 15 by default.) The lift must be standing
+still: an update that starts while it moves is refused. During the update the
+motor driver is off and commands that would move the lift, turn the driver on
+or change its settings are refused ("updating"); #HLS, queries and the
+holofan relay still work. The lift keeps its old firmware until the whole
+image has arrived and verified; an image for another board is refused. The
+same 30 s rollback rule as below applies, so keep a WCB in range.
+
+Not yet run on hardware: docs/RELAY_OTA_BENCH.md is the bench checklist.
+Until it passes, Wi-Fi maintenance mode stays as the fallback.
+
+## Updates over Wi-Fi (fallback)
 
 After the first USB flash the lift can be updated without opening the droid.
 Store a Wi-Fi profile (`mesh ssid 1 <name>`, `mesh pass 1 <passphrase>` on the

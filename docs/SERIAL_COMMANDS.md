@@ -116,6 +116,13 @@ Queries (reply):
 Not implemented: #HLC (calibrate). Fan playback commands (#HLFG, #HLFP, ...)
 go to the HoloFan node; the HoloLifter ignores them.
 
+During a firmware update over the mesh relay (README "Updates over the
+mesh"), the lift refuses U, D, H, G, X, ON, V, M, SAVE, LOAD and CFGRST, and
+#HLZX: the USB console prints the reason ("updating"); on the mesh they are
+silent, as every action is. S, OF, F1, F0, R and the queries still run. The
+USB console refuses up, down, home, goto, clear/reset, enable, saveconfig,
+loadconfig, resetconfig, mesh maint, and pos, speed or margin with a value.
+
 ## HoloFan commands (node 16)
 
 The fan's own commands (#HLF..., except the relay #HLF1 / #HLF0 above) are documented in
