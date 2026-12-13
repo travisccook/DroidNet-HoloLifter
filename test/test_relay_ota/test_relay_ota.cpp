@@ -6,6 +6,7 @@
 #include <string.h>
 #include <vector>
 #include "RelayOtaCore.h"
+#include "OtaLock.h"
 
 using namespace relayota;
 
@@ -359,6 +360,123 @@ void test_relay_frame_filter() {
   TEST_ASSERT_FALSE(isRelayOtaFrame(nullptr, 55));
 }
 
+// ---- lift safety (Task 3) ---------------------------------------------------
+
+// The glue asks the loop for the lift only for a BEGIN this session would act on.
+void test_wants_begin_only_for_our_authenticated_begin() {
+  MAKE;
+  CtrlPkt b = ctrl(PT_BEGIN, 15, 3, FAMILY, 7, 1000);
+  TEST_ASSERT_TRUE(s.wantsBegin((const uint8_t*)&b, sizeof b));
+  CtrlPkt wrongPw = ctrl(PT_BEGIN, 15, 3, FAMILY, 7, 1000, "nope");
+  TEST_ASSERT_FALSE(s.wantsBegin((const uint8_t*)&wrongPw, sizeof wrongPw));
+  CtrlPkt other = ctrl(PT_BEGIN, 14, 3, FAMILY, 7, 1000);
+  TEST_ASSERT_FALSE(s.wantsBegin((const uint8_t*)&other, sizeof other));
+  CtrlPkt end = ctrl(PT_END, 15, 3, 0, 7, 0);
+  TEST_ASSERT_FALSE(s.wantsBegin((const uint8_t*)&end, sizeof end));
+  DataPkt d = data(15, 3, 7, 0, 192);
+  TEST_ASSERT_FALSE(s.wantsBegin((const uint8_t*)&d, sizeof d));
+  TEST_ASSERT_FALSE(s.wantsBegin(nullptr, 55));
+}
+
+// BEGIN while the lift is moving: answered ERR, the flash untouched, no session.
+void test_begin_refused_when_not_allowed() {
+  MAKE;
+  CtrlPkt b = ctrl(PT_BEGIN, 15, 3, FAMILY, 7, 1000);
+  Reply r = s.onPacket((const uint8_t*)&b, sizeof b, 0, false);
+  TEST_ASSERT_TRUE(r.send && r.ack.status == ST_ERR && r.ack.sessionId == 7 && r.ack.targetWCB == 3);
+  TEST_ASSERT_TRUE(f.beginCalls == 0 && !s.active());
+}
+
+// A refused BEGIN never tears down a session that is already running.
+void test_refused_begin_leaves_live_session() {
+  MAKE;
+  feed(s, ctrl(PT_BEGIN, 15, 3, FAMILY, 7, 1000));
+  feed(s, data(15, 3, 7, 0, 192));
+  CtrlPkt b = ctrl(PT_BEGIN, 15, 3, FAMILY, 9, 1000);
+  Reply r = s.onPacket((const uint8_t*)&b, sizeof b, 0, false);
+  TEST_ASSERT_TRUE(r.ack.status == ST_ERR && s.active() && s.written() == 192 && f.abortCalls == 0);
+}
+
+struct Motor { int off = 0, restore = 0; };
+static OtaLock::Event serviceWith(OtaLock& l, bool safe, Motor& m) {
+  return l.service(safe, [&] { m.off++; }, [&] { m.restore++; });
+}
+
+// Loop side: a BEGIN asked while the lift is idle disables the motor, then grants.
+void test_lock_grants_when_safe_and_disables_motor() {
+  OtaLock l; Motor m;
+  TEST_ASSERT_EQUAL((int)OtaLock::Ask::ASKED, (int)l.ask());
+  TEST_ASSERT_TRUE(l.locked());                   // lift commands are refused from the ask on
+  TEST_ASSERT_EQUAL((int)OtaLock::Event::GRANTED, (int)serviceWith(l, true, m));
+  TEST_ASSERT_EQUAL(1, m.off);
+  TEST_ASSERT_EQUAL(0, m.restore);
+  TEST_ASSERT_EQUAL((int)OtaLock::Answer::GRANTED, (int)l.answer());
+  TEST_ASSERT_TRUE(l.locked());
+}
+
+// Loop side: a BEGIN asked while the lift moves is refused and the motor is not touched.
+void test_lock_refuses_while_moving() {
+  OtaLock l; Motor m;
+  l.ask();
+  TEST_ASSERT_EQUAL((int)OtaLock::Event::REFUSED, (int)serviceWith(l, false, m));
+  TEST_ASSERT_EQUAL(0, m.off);
+  TEST_ASSERT_EQUAL((int)OtaLock::Answer::REFUSED, (int)l.answer());   // consumed: FREE again
+  TEST_ASSERT_FALSE(l.locked());
+  TEST_ASSERT_EQUAL((int)OtaLock::Ask::ASKED, (int)l.ask());
+}
+
+// Task side: with the lift held, a superseding BEGIN needs no new ask.
+void test_lock_already_held() {
+  OtaLock l; Motor m;
+  l.ask(); serviceWith(l, true, m); l.answer();
+  TEST_ASSERT_EQUAL((int)OtaLock::Ask::HELD, (int)l.ask());
+}
+
+// Session over: the loop restores the motor once, and the lift is free.
+void test_lock_release_restores_motor() {
+  OtaLock l; Motor m;
+  l.ask(); serviceWith(l, true, m); l.answer();
+  l.release();
+  TEST_ASSERT_TRUE(l.locked());                   // until the loop has restored the motor
+  TEST_ASSERT_EQUAL((int)OtaLock::Event::RELEASED, (int)serviceWith(l, true, m));
+  TEST_ASSERT_EQUAL(1, m.restore);
+  TEST_ASSERT_FALSE(l.locked());
+  TEST_ASSERT_EQUAL((int)OtaLock::Event::NONE, (int)serviceWith(l, true, m));
+  TEST_ASSERT_EQUAL(1, m.restore);
+}
+
+// The loop did not answer in time: the task withdraws, and a late grant restores the motor.
+void test_lock_withdraw_beats_late_grant() {
+  OtaLock l; Motor m;
+  l.ask();
+  TEST_ASSERT_TRUE(l.withdraw());
+  TEST_ASSERT_FALSE(l.locked());
+  TEST_ASSERT_EQUAL((int)OtaLock::Event::NONE, (int)serviceWith(l, true, m));
+  TEST_ASSERT_EQUAL(0, m.off);
+}
+
+void test_lock_withdraw_after_grant_fails() {
+  OtaLock l; Motor m;
+  l.ask(); serviceWith(l, true, m);
+  TEST_ASSERT_FALSE(l.withdraw());               // granted first: the task must use the grant
+  TEST_ASSERT_EQUAL((int)OtaLock::Answer::GRANTED, (int)l.answer());
+}
+
+// An ask while a release is still pending waits (BUSY) rather than skipping the restore.
+void test_lock_busy_while_releasing() {
+  OtaLock l; Motor m;
+  l.ask(); serviceWith(l, true, m); l.answer(); l.release();
+  TEST_ASSERT_EQUAL((int)OtaLock::Ask::BUSY, (int)l.ask());
+  serviceWith(l, true, m);                       // the loop restores the motor...
+  TEST_ASSERT_EQUAL((int)OtaLock::Ask::ASKED, (int)l.ask());   // ...then the new ask goes through
+}
+
+void test_lock_answer_waits_while_pending() {
+  OtaLock l;
+  l.ask();
+  TEST_ASSERT_EQUAL((int)OtaLock::Answer::WAITING, (int)l.answer());
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_touch_restarts_idle_window);
@@ -395,5 +513,16 @@ int main(int, char**) {
   RUN_TEST(test_timeout_reaps);
   RUN_TEST(test_timeout_wraps);
   RUN_TEST(test_begin_supersedes);
+  RUN_TEST(test_wants_begin_only_for_our_authenticated_begin);
+  RUN_TEST(test_begin_refused_when_not_allowed);
+  RUN_TEST(test_refused_begin_leaves_live_session);
+  RUN_TEST(test_lock_grants_when_safe_and_disables_motor);
+  RUN_TEST(test_lock_refuses_while_moving);
+  RUN_TEST(test_lock_already_held);
+  RUN_TEST(test_lock_release_restores_motor);
+  RUN_TEST(test_lock_withdraw_beats_late_grant);
+  RUN_TEST(test_lock_withdraw_after_grant_fails);
+  RUN_TEST(test_lock_busy_while_releasing);
+  RUN_TEST(test_lock_answer_waits_while_pending);
   return UNITY_END();
 }

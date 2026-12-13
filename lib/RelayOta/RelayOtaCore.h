@@ -124,7 +124,18 @@ class Session {
     if (_active && (uint32_t)(nowMs - _lastMs) > SESSION_TIMEOUT_MS) teardown();
   }
 
-  Reply onPacket(const uint8_t* raw, uint16_t len, uint32_t nowMs) {
+  // True for a BEGIN this session would act on (ours: right length, type, password and target).
+  // The glue asks the loop for the lift only for these, before it calls onPacket().
+  bool wantsBegin(const uint8_t* raw, uint16_t len) const {
+    if (!raw || len != sizeof(CtrlPkt)) return false;
+    CtrlPkt p; memcpy(&p, raw, sizeof p);
+    p.structPassword[sizeof p.structPassword - 1] = '\0';
+    return p.packetType == PT_BEGIN && auth(p.structPassword, p.targetWCB);
+  }
+
+  // mayBegin = false (HoloLifter: the lift is moving, or the loop did not answer): a BEGIN is
+  // answered ERR, the flash is not touched and a live session is left running.
+  Reply onPacket(const uint8_t* raw, uint16_t len, uint32_t nowMs, bool mayBegin = true) {
     Reply r; memset(&r, 0, sizeof r);
     if (!raw) return r;
     if (len == sizeof(DataPkt)) {
@@ -142,6 +153,7 @@ class Session {
     if (!auth(p.structPassword, p.targetWCB)) return r;
     switch (p.packetType) {
       case PT_BEGIN: {
+        if (!mayBegin) return ack(p.sourceWCB, p.sessionId, ST_ERR, written());
         bool ok = begin(p.sessionId, p.imageSize, p.chipFamily, nowMs);
         return ack(p.sourceWCB, p.sessionId, ok ? ST_OK : ST_ERR, written());
       }

@@ -6,6 +6,7 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/queue.h>
 #include "MeshRadio.h"
+#include "OtaLock.h"
 #include "RelayOtaCore.h"
 #include "WcbPacket.h"
 
@@ -18,6 +19,7 @@ namespace {
 constexpr uint8_t  CHIP_FAMILY_ESP32 = 0;   // classic ESP32 (the Thing Plus)
 constexpr int      QUEUE_N = 12;
 constexpr uint32_t TICK_MS = 200;           // idle reaper resolution
+constexpr uint32_t ANSWER_MS = 1000;        // the loop answers within a pass (~10 ms); else refuse
 
 // esp_ota_* behind the Flash interface RelayOtaCore.h expects. Writes only the inactive slot.
 // OTA_WITH_SEQUENTIAL_WRITES: each 4 KB sector is erased just before it is written, so no single
@@ -65,7 +67,7 @@ EspOtaFlash                          s_flash;
 relayota::Session<EspOtaFlash>*      s_session = nullptr;
 QueueHandle_t                        s_queue = nullptr;
 uint8_t                              s_oct2 = 0, s_oct3 = 0;
-std::atomic<bool>                    s_active{false};
+relayota::OtaLock                    s_lock;
 
 // Wi-Fi task: copy and return. A full queue drops the frame; the relay resends from its cursor.
 void tap(const uint8_t mac[6], const uint8_t* data, int len) {
@@ -92,13 +94,41 @@ void sendAck(const relayota::CtrlPkt& ack) {
   esp_now_send(mac, (const uint8_t*)&ack, sizeof ack);
 }
 
+// Ask the loop for the lift and wait for its answer. True: the motor is off and the lift is ours.
+bool acquireLift() {
+  uint32_t t0 = millis();
+  for (;;) {
+    relayota::OtaLock::Ask a = s_lock.ask();
+    if (a == relayota::OtaLock::Ask::HELD) return true;
+    if (a == relayota::OtaLock::Ask::ASKED) break;
+    if (millis() - t0 >= ANSWER_MS) return false;            // a release is still being served
+    vTaskDelay(pdMS_TO_TICKS(5));
+  }
+  for (;;) {
+    relayota::OtaLock::Answer ans = s_lock.answer();
+    if (ans == relayota::OtaLock::Answer::GRANTED) return true;
+    if (ans == relayota::OtaLock::Answer::REFUSED) return false;
+    if (millis() - t0 >= ANSWER_MS && s_lock.withdraw()) {
+      Serial.println(F("[ota] BEGIN refused: the loop did not answer"));
+      return false;
+    }
+    vTaskDelay(pdMS_TO_TICKS(5));
+  }
+}
+
+// The session is over and no reboot follows: give the lift back to the loop.
+void releaseIfIdle() {
+  if (s_lock.held() && !s_session->active()) s_lock.release();
+}
+
 void handle(const Slot& s) {
   static uint32_t lastPrint = 0;
   uint8_t type = s.buf[40];
   bool wasActive = s_session->active();
-  relayota::Reply r = s_session->onPacket(s.buf, s.len, millis());
+  bool mayBegin = s_session->wantsBegin(s.buf, s.len) ? acquireLift() : true;
+  relayota::Reply r = s_session->onPacket(s.buf, s.len, millis(), mayBegin);
   if (type == relayota::PT_BEGIN) s_session->touch(millis());
-  s_active.store(s_session->active(), std::memory_order_release);
+  if (!r.reboot) releaseIfIdle();
   if (!r.send) return;
   sendAck(r.ack);
   if (type == relayota::PT_BEGIN) {
@@ -127,7 +157,7 @@ void taskMain(void*) {
     bool was = s_session->active();
     s_session->tick(millis());
     if (was && !s_session->active()) Serial.println(F("[ota] no frame for 30 s: session reaped"));
-    s_active.store(s_session->active(), std::memory_order_release);
+    releaseIfIdle();
   }
 }
 
@@ -149,6 +179,10 @@ bool start(const nodecfg::NodeConfig& cfg) {
   return true;
 }
 
-bool active() { return s_active.load(std::memory_order_acquire); }
+bool active() { return s_lock.locked(); }
+
+relayota::OtaLock::Event service(bool safe, void (*motorOff)(), void (*motorRestore)()) {
+  return s_lock.service(safe, motorOff, motorRestore);
+}
 
 }  // namespace relayotatask

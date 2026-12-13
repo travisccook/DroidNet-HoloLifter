@@ -10,6 +10,7 @@
 #define RELAY_OTA_TASK_H
 #include <Arduino.h>
 #include "NodeConfig.h"
+#include "OtaLock.h"
 
 namespace relayotatask {
 
@@ -17,8 +18,13 @@ namespace relayotatask {
 // core-0 task, and install MeshRadio's frame tap. Call once, before MeshRadio::start().
 bool start(const nodecfg::NodeConfig& cfg);
 
-// True while a transfer holds the lift (loop task).
+// True while a transfer holds the lift: lift commands are refused (loop task).
 bool active();
+
+// Loop task, every pass, before commands are dispatched. Answers a BEGIN waiting for the lift:
+// refused unless `safe` (not moving, on the mesh); otherwise motorOff() runs, then the grant.
+// After a session that ends without a reboot, motorRestore() runs.
+relayota::OtaLock::Event service(bool safe, void (*motorOff)(), void (*motorRestore)());
 
 }  // namespace relayotatask
 
