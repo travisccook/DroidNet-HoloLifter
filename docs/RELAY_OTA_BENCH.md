@@ -1,9 +1,44 @@
 # Relay OTA bench checklist (HoloLifter)
 
 Updates over the WCB mesh relay are host-tested only. Run every step below on
-the bench, with the lift's USB console open (`pio device monitor`, 115200), before
-Wi-Fi maintenance mode is retired. Record the result of each step in the release
-notes; a step not run stays "untested".
+the bench before Wi-Fi maintenance mode is retired. Record the result of each
+step in the release notes; a step not run stays "untested".
+
+## Reading the lift without a USB cable
+
+The lift's console lines reach the mesh as RTERM, sent to the node that last
+sent the lift a command. Before each step, send any #HL command from the WCB
+the Booster reads (for example `;w15,#HLI`); from then on the `[ota]` lines
+below arrive there. The USB console (`pio device monitor`, 115200) shows the
+same lines, for a bench lift that has a cable.
+
+Over RTERM, no hands needed:
+
+- Every `[ota]` line of the update task: BEGIN, `<n> B received` (every 64 KB),
+  END, `session ended`, `no frame for 30 s: session reaped`, `aborted (current
+  app intact)`, the esp_ota_* errors, `ACK add_peer/send failed`, and
+  `relay_ota stack: <n> B never used`. That task runs on core 0 and prints to
+  USB at once; the loop copies each line to the mesh from a mailbox of 8 lines.
+  If the mailbox fills, the mesh gets `[ota] <n> log line(s) not mirrored ...`
+  instead (USB still has them all).
+- The loop's own lines: `update over the mesh started/refused/ended`, the
+  driver read-back refusal (`the motor driver did not confirm it is off`), and
+  the command refusals (`[ota] refused #HLU: updating ...`).
+- `[timing] loop max_us` in a build with `-DHOLOFAN_LOOP_TIMING`.
+- `#HLQ` (state, limits) and `#HLI` (version, slot) as #HL replies.
+
+Not over RTERM:
+
+- Lines printed in the first seconds after a reboot (`new image: must reach
+  the mesh...`, `new image marked valid`, `mesh not up within 30 s: rolling
+  back`): after a reboot the lift mirrors to nobody until a command arrives.
+  The evidence is `#HLI` afterwards: the version and the slot (and the sender's
+  confirm in step 1).
+- RTERM is limited to 20 lines a second; a burst beyond that is dropped on the mesh.
+
+Needs hands (a bench lift, never one in the droid):
+
+- Step 1's limit check: pressing a limit switch while the transfer runs.
 
 Every send goes from the SignalBooster:
 
@@ -29,11 +64,13 @@ passes; commit the relay release only then.)
 
 Expected:
 
-- On the console, `[ota] update over the mesh started: motor driver off, lift commands refused`,
+- Over RTERM (and USB), `[ota] update over the mesh started: motor driver off, lift commands refused`,
   then `[ota] BEGIN session ... ok` and `[ota] <n> B received` every 64 KB.
-- Then `[ota] END: verified, rebooting into the new image`.
-- After the reboot, `[ota] new image: must reach the mesh within 30 s` and then
-  `[ota] new image marked valid`.
+- Then `[ota] END: verified, rebooting into the new image` and the stack line.
+  The loop mirrors them within a pass; the reboot comes about 0.4 s later
+  (three ACK resends), so both should arrive. If they do not, USB has them.
+- After the reboot (USB only, see above), `[ota] new image: must reach the mesh
+  within 30 s` and then `[ota] new image marked valid`.
 - The sender exits 0, and its confirm sees `ver=` the manifest's version.
 - `#HLI` shows the other slot.
 
@@ -41,7 +78,8 @@ While the transfer runs, also check:
 
 - `#HLU` and USB `up` are refused ("updating"); USB `status` and `#HLQ` still answer.
 - `#HLS` and USB `stop` are accepted.
-- Limits still read: press a limit switch by hand and see USB `limits` change.
+- Limits still read: press a limit switch by hand and see `#HLL` (or USB
+  `limits`) change. Hands only: skip it on a lift in the droid and record it untested.
 - Build once with `-DHOLOFAN_LOOP_TIMING` in build_flags and watch
   `[timing] loop max_us` during the transfer. On a classic ESP32 each sector
   erase or page write pauses both cores: limits are not polled and a #HLS waits

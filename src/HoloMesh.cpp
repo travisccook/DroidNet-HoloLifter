@@ -443,6 +443,8 @@ static void relayOtaService() {
 void holoMeshLoop() {
   s_node.poll();
   relayOtaService();
+  // The OTA task's log lines, already on USB: to the mesh only, so the Booster reads them as RTERM.
+  relayotatask::drainLog([](const char* line) { s_console.mirror(line); });
   // "Reached the mesh" = a frame from another node of this mesh was received
   // on the right MAC with ESP-NOW v2 (WCBs send a heartbeat every ~10 s).
   // A radio that merely initialised proves nothing about the new image.

@@ -28,6 +28,10 @@ bool active();
 // then the grant. After a session that ends without a reboot, motorRestore() runs.
 // A refused BEGIN is answered ERR, and the Booster's mesh_ota_send.py does not retry it: the
 // attempt ends, and the owner runs it again once the lift is idle.
+// Loop task, every pass: hand the OTA task's queued log lines (already printed on USB) to
+// `toMesh`, at most 8 per call, then one line saying how many were dropped, if any.
+void drainLog(void (*toMesh)(const char* line));
+
 relayota::OtaLock::Event service(bool safe, bool (*motorOff)(), void (*motorRestore)());
 
 }  // namespace relayotatask

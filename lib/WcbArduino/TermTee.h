@@ -17,11 +17,16 @@ class TermTee : public Print {
   uint8_t target() const { return target_; }
   uint32_t dropped() const { return dropped_; }
 
+  // Send one complete line to the mesh only (not USB), under the same rate limit. For lines
+  // already printed on USB by another task (RelayOtaTask's log, drained by the loop).
+  void mirror(const char* line);
+
   size_t write(uint8_t c) override;
   size_t write(const uint8_t* buf, size_t size) override;
 
  private:
   void flushLine();
+  void sendMesh(const char* line, size_t n);
   Print&        usb_;
   wcb::WcbNode* node_ = nullptr;
   uint8_t       target_ = 0;

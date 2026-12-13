@@ -18,10 +18,18 @@ void TermTee::flushLine() {
   line_[len_] = '\0';
   size_t n = len_;
   len_ = 0;
+  sendMesh(line_, n);
+}
+
+void TermTee::mirror(const char* line) {
+  if (line) sendMesh(line, strlen(line));
+}
+
+void TermTee::sendMesh(const char* line, size_t n) {
   if (!node_ || target_ == 0 || n == 0 || !node_->started()) return;
   uint32_t now = millis();
   if (now - windowMs_ >= 1000) { windowMs_ = now; sentInWindow_ = 0; }
   if (sentInWindow_ >= MAX_LINES_PER_SEC) { dropped_++; return; }
   sentInWindow_++;
-  node_->sendTerm(target_, line_);
+  node_->sendTerm(target_, line);
 }
