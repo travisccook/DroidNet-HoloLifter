@@ -31,6 +31,7 @@
 #include "MotionController.h"
 #include "MotionProfile.h"
 #include "HoloMesh.h"
+#include "OtaLiftPolicy.h"
 
 // ===== Global Objects =====
 
@@ -180,6 +181,13 @@ void loop() {
 void processCommand() {
     const char* cmd = cmdParser.getCommand();
     if (cmd == nullptr) return;
+
+    // A firmware update over the mesh holds the lift: refuse anything that would move it,
+    // turn the motor driver on or change its settings (lib/RelayOta/OtaLiftPolicy.h).
+    if (const char* why = relayota::usbRefusal(cmd, cmdParser.getArgCount() > 0, relayOtaActive())) {
+        Console.printf("ERROR %s: firmware update over the mesh in progress\n", why);
+        return;
+    }
 
     // ===== Help Commands =====
 

@@ -412,6 +412,19 @@ answered (`[guard] save failed` is printed when a save fails). The live
 permission and the floors are not kept: after a reboot none is live, and
 both floors start at hw.
 
+### During a firmware update over the mesh
+
+During a firmware update over the mesh relay (README "Updates over the
+mesh"), the lift refuses U, D, H, G, X, ON, V, M, SAVE, LOAD and CFGRST, and
+#HLZX. No #HL reply is sent (actions never reply), but the lift's console
+prints the reason, e.g. `[ota] refused #HLU: updating (...)`, and that line
+is mirrored as RTERM to the node that sent the command. Any command this
+firmware does not know to be safe is refused too. S, OF, F1, F0, R and the
+queries still run, and so do the guard's lines (#HLAG, #HLQD). The guard is asked first: a move it
+permits and the update then refuses has used that permission, so ask again after the update. The
+USB console refuses up, down, home, goto, clear/reset, enable, saveconfig,
+loadconfig, resetconfig, mesh maint, and pos, speed or margin with a value.
+
 ## HoloFan commands (node 16)
 
 The fan's own commands (#HLF..., except the relay #HLF1 / #HLF0 above) are documented in

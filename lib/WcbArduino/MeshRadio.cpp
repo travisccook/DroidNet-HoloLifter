@@ -2,13 +2,20 @@
 #include <WiFi.h>
 #include <esp_now.h>
 #include <esp_wifi.h>
+#include "RelayOtaCore.h"
 
 static wcb::WcbNode* s_node = nullptr;
+static MeshRadio::FrameTap s_tap = nullptr;
 
-// Runs on the Wi-Fi task: copy into the node's ring and return.
+void MeshRadio::setFrameTap(FrameTap tap) { s_tap = tap; }
+
+// Runs on the Wi-Fi task: copy into the node's ring (or the relay OTA queue) and return.
 static void onRecv(const esp_now_recv_info_t* info, const uint8_t* data, int len) {
   wcb::WcbNode* n = s_node;
-  if (n && info && info->src_addr && len > 0) n->ingest(info->src_addr, data, (size_t)len);
+  if (!n || !info || !info->src_addr || len <= 0) return;
+  MeshRadio::FrameTap tap = s_tap;
+  if (tap && relayota::isRelayOtaFrame(data, len)) { tap(info->src_addr, data, len); return; }
+  n->ingest(info->src_addr, data, (size_t)len);
 }
 
 bool MeshRadio::start(const nodecfg::NodeConfig& cfg, wcb::WcbNode& node) {

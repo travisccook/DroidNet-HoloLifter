@@ -19,6 +19,11 @@ class MeshRadio : public wcb::WcbPlatform {
   // Wi-Fi stays in STA mode so the caller can join another network.
   void stop();
   bool v2() const { return version_ >= 2; }
+  // Relay OTA frames (lib/RelayOta isRelayOtaFrame: 55 or 243 B with packetType 20-24) go to
+  // `tap` instead of node.ingest(). It runs on the Wi-Fi task: copy and return, never block.
+  // Set it before start(); nullptr (the default) sends every frame to ingest().
+  using FrameTap = void (*)(const uint8_t mac[6], const uint8_t* data, int len);
+  static void setFrameTap(FrameTap tap);
   bool macOk() const { return macOk_; }
 
   // wcb::WcbPlatform (called only from the loop task)

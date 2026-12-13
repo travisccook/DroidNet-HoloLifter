@@ -14,6 +14,9 @@
 #include "MotionProfile.h"
 #include "MotorControl.h"
 #include "NodeConfig.h"
+#include "OtaLiftPolicy.h"
+#include "RelayOtaCore.h"
+#include "RelayOtaTask.h"
 #include "TermTee.h"
 #include "ValidityGate.h"
 #include "WcbNode.h"
@@ -134,6 +137,10 @@ static bool radioStart() {
 // ---- maintenance ------------------------------------------------------------
 
 static void enterMaint(uint8_t profile, uint8_t sender) {
+  if (relayotatask::active()) {                     // leaving the mesh would strand the transfer
+    Console.println(F("[maint] refused: firmware update over the mesh in progress"));
+    return;
+  }
   bool set = profile >= 1 && profile <= 2 && s_cfg.profile[profile - 1].ssid[0];
   maint::Refusal r = s_maint.request(profile, set, !motion.isMoving(), millis());
   if (r != maint::Refusal::NONE) {
@@ -272,7 +279,15 @@ static bool dispatch(uint8_t sender, char* raw) {
   lift::GuardLine gl;
   lift::DownQuery dq;
   nodecfg::ZCmd zc;
-  if (lift::parseLift(line, lc)) runLift(lc, sender);
+  if (lift::parseLift(line, lc)) {
+    // A firmware update over the mesh holds the lift (lib/RelayOta/OtaLiftPolicy.h). The console
+    // mirror already follows this sender, so the refusal reaches its RTERM.
+    if (const char* why = relayota::meshRefusal(lc.cmd, relayotatask::active())) {
+      Console.printf("[ota] refused %s: %s (firmware update over the mesh in progress)\n", line, why);
+      return true;                                  // refused, never queued
+    }
+    runLift(lc, sender);
+  }
   else if (lift::parseGuardLine(line, gl) && gl.kind == lift::GuardLine::Kind::FAN_ON) setHolofanPower(true);
   else if (lift::parseDownQuery(line, dq)) answerDownQuery(dq, sender);
   else if (nodecfg::parseZ(line, zc)) runZ(zc, sender);
@@ -305,6 +320,10 @@ void holoMeshSetup() {
   esp_ota_img_states_t st = ESP_OTA_IMG_UNDEFINED;
   bool pending = run && esp_ota_get_state_partition(run, &st) == ESP_OK && st == ESP_OTA_IMG_PENDING_VERIFY;
 
+  // Every image, the rollback-test one included, must carry the marker: the relay refuses an
+  // image without it at END. Printing it keeps it linked even where the OTA code is not.
+  Console.printf("[ota] slot %s, image %s\n", s_slot, relayota::IMAGE_MARKER);
+
   configstore::load(s_cfg, DEFAULT_ID, DEFAULT_ALIAS);
   s_radioCfg = s_cfg;
   s_gate.begin(pending, s_cfg.password[0] != '\0', false, millis());
@@ -332,6 +351,7 @@ void holoMeshSetup() {
   strncpy(wc.identity.hwRev, "ThingPlus", sizeof(wc.identity.hwRev) - 1);
   strncpy(wc.identity.caps, "lift.motor holo.power", sizeof(wc.identity.caps) - 1);
   s_node.setPeekHook(onPeek, nullptr);                // before begin(): ingest reads it unlocked
+  relayotatask::start(s_radioCfg);                    // before the radio: it installs the frame tap
   if (!radioStart() || !s_node.begin(wc, s_radio)) {
     Console.println(F("[mesh] start FAILED (see messages above)"));
     return;
@@ -383,6 +403,8 @@ static void endStops(uint32_t mask) {
   holoGuardEnd();
 }
 
+bool relayOtaActive() { return relayotatask::active(); }
+
 bool holoMeshTakeStop() {
   bool stop = s_stop.exchange(false, std::memory_order_acq_rel);
   if (stop) {
@@ -394,8 +416,33 @@ bool holoMeshTakeStop() {
   return stop;
 }
 
+// A firmware update over the mesh relay asks for the lift (RelayOtaTask): grant it only while
+// the lift is idle and on the mesh, with the motor driver off for the whole transfer.
+static void relayOtaService() {
+  bool safe = !motion.isMoving() && s_maint.state() == maint::State::MESH;
+  switch (relayotatask::service(safe, [] { return motor.maintDisableConfirmed(); }, [] {
+    relayota::releaseLift(motion.isMoving(), [] { motion.stop(); }, [] { motor.maintRestore(); });
+  })) {
+    case relayota::OtaLock::Event::GRANTED:
+      Console.println(F("[ota] update over the mesh started: motor driver off, lift commands refused"));
+      break;
+    case relayota::OtaLock::Event::REFUSED:
+      Console.println(F("[ota] update over the mesh refused: the lift is moving"));
+      break;
+    case relayota::OtaLock::Event::MOTOR_NOT_OFF:
+      Console.println(F("[ota] update over the mesh refused: the motor driver did not confirm it is off"));
+      break;
+    case relayota::OtaLock::Event::RELEASED:
+      Console.println(F("[ota] update over the mesh ended without a new image: lift released"));
+      break;
+    case relayota::OtaLock::Event::NONE:
+      break;
+  }
+}
+
 void holoMeshLoop() {
   s_node.poll();
+  relayOtaService();
   // "Reached the mesh" = a frame from another node of this mesh was received
   // on the right MAC with ESP-NOW v2 (WCBs send a heartbeat every ~10 s).
   // A radio that merely initialised proves nothing about the new image.

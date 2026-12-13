@@ -12,13 +12,21 @@
 #include "motion_config.h"  // motion constants (also used by the native tests)
 
 // ===== Firmware Version =====
-#define HOLOLIFTER_VERSION "1.1.0"   // the lift guard: an opt-in refusal to rise without a fresh numbered
-                                     // permission from one node; #HLQD answers 1 for a lift lowering onto its
-                                     // switch; a repeated mesh #HLD while lowering is not run again; the
-                                     // counting drift: re-zero / re-anchor where a homed move or goto meets its
-                                     // switch, an overrun check sized to the travel and the rise since then, a
-                                     // stall below home as the missed switch, #HLX after it drops homing
-#define HOLOLIFTER_DATE    "2026-12-07"
+#define HOLOLIFTER_VERSION_BASE "1.1.0"   // the lift guard: an opt-in refusal to rise without a fresh numbered
+                                          // permission from one node; #HLQD answers 1 for a lift lowering onto its
+                                          // switch; a repeated mesh #HLD while lowering is not run again; the
+                                          // counting drift: re-zero / re-anchor where a homed move or goto meets its
+                                          // switch, an overrun check sized to the travel and the rise since then, a
+                                          // stall below home as the missed switch, #HLX after it drops homing.
+                                          // Plus firmware updates over the WCB mesh relay (lib/RelayOta).
+// The version the lift announces is the base plus the commit it was built from, as
+// scripts/build_version.py stamps it ("-dirty" for an uncommitted tree), so two builds never share
+// one; tools/make_release.py checks that the image carries it.
+#ifndef HOLOLIFTER_COMMIT
+#define HOLOLIFTER_COMMIT "unknown"
+#endif
+#define HOLOLIFTER_VERSION HOLOLIFTER_VERSION_BASE "-" HOLOLIFTER_COMMIT
+#define HOLOLIFTER_DATE    "2026-12-12"
 
 // ===== Hardware Pin Assignments =====
 

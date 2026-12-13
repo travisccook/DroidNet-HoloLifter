@@ -11,6 +11,13 @@ lib/WcbCore is a port of parts of WCB_Client 1.17.2
 say so in their header. Nothing in this repository is copied from the GPL-3.0
 WCB firmware (greghulette/Wireless_Communication_Board-WCB).
 
+## NaviCore (Greg Hulette)
+
+lib/RelayOta/RelayOtaCore.h, the target side of the WCB relay OTA protocol,
+is ported from NaviCore's navicore_ota.h (MIT, Greg Hulette), by way of
+DroidNet-FlthyHPs src/ota/ota_core.h. Its header says so. The same MIT
+notice below covers it.
+
 MIT License
 
 Copyright (c) 2026 Greg Hulette
