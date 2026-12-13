@@ -65,6 +65,35 @@ lib/NodeConfig, lib/MaintCore, lib/LiftCommands) with this one.
   every move, a boot without the motor driver, OTA validity) has run only in
   the native tests. Compile it and work through docs/TESTING_PLAN.md,
   section 5, on the lift.
+- Firmware 1.0.3 adds `#HLQD<var>[,<c>]`: "is the lift down?" answered
+  straight into a variable on the WCB that asked (`;V,<var>,1` or 0), so a
+  WCB stored command can close a dome panel over the lift with IF instead
+  of a timer. For that, a homed #HLD now runs on past the lower soft limit
+  onto the lower switch at the homing-down speed (it used to stop at the
+  soft limit, where the switch is open, so #HLQD would have answered 0
+  after every retract), and stops in ERROR if the switch has not triggered
+  40 counts below where homing found it. All of it has run only in the
+  native tests. Work through docs/TESTING_PLAN.md, section 6, on the lift.
+
+- Firmware 1.1.0 adds the lift guard: with it on, the lift refuses to rise
+  without a fresh numbered permission from one node (`#HLAG`, `#HLA`,
+  `#HLF1,<n>`), and two fixes: `#HLQD` answers 1 for a lift lowering onto its
+  switch, and a repeated mesh `#HLD` while lowering is not run again. It has
+  run only in the native tests. Work through docs/TESTING_PLAN.md, section 7,
+  on the lift.
+- 1.1.0 also allows for a counting drift seen on a lift (up moves count
+  fewer encoder counts than down moves), so that a #HLD still lands on its
+  switch: the position is re-zeroed where a homed #HLD (or goto) runs onto
+  the lower switch (only within a fixed 40 counts above home, so a broken
+  wire pressed higher up is never taken for home) and re-anchored where a
+  homed #HLU (or goto) runs onto the upper one; the lower switch's overrun check allows a twentieth of the
+  travel, or more after long rises that met neither switch (gotos between
+  the switches, a slider); a stall below home with the switch's pin open is
+  the same fault; and #HLX after a missed lower switch drops homing. The
+  drift itself is not removed. docs/TESTING_PLAN.md, section 8. The drift's
+  cause is still to be found (the encoder is read with half-quadrature
+  counting on the hardware counter).
+- Planned for 1.2: the lift's own reports and the encoder check.
 
 ## Possible later work (not planned)
 

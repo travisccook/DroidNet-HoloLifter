@@ -40,6 +40,7 @@ never flash it by cable.
     include/        config.h: pins, speeds, limits, version
     lib/            CommandParser LimitSwitch MotionController MotionProfile
                     MotorControl WcbArduino (Arduino adapters)
+                    LiftGuard (the guard: grammar, permission, gate; pure C++)
                     WcbCore NodeConfig MaintCore LiftCommands (shared, pure C++)
     test/           native Unity suites; i2c_scanner is on-hardware only
     tools/          check_private.py (pre-commit leak scan), hlcon.py (USB helper)
@@ -89,12 +90,43 @@ Red and black are motor power, not encoder power. Wrong wiring destroys parts.
 - Never home on power-up. Homing runs on `home` / `#HLH`, or automatically
   before the first `up` or `goto`. `down` never homes: before homing it runs
   slowly onto the lower switch. Homing state is not saved.
+- `down` / `#HLD` always ends on the lower switch (so `#HLQD` can report the
+  lift down): homed, it slows before the lower soft limit and runs on at the
+  homing-down speed until the switch stops it, and stops in ERROR if the
+  switch has not triggered `driftAllowance()` below where homing found it
+  (travel/20, or 40 + the rise since the last reference/20 when larger), or
+  stalls below home with the switch's pin open. Gotos, `up` and homing still
+  stop at the soft limits.
+- The encoder drifts a little on every rise, so the switches are the position
+  reference: a homed `#HLD`, `#HLU` or goto that runs onto its switch
+  re-zeroes (lower) or re-anchors (upper) there. The lower re-zero has a
+  fixed band of 40 counts above home (`LOWER_SWITCH_REZERO_ABOVE_COUNTS`,
+  include/motion_config.h): a press no more than 40 above where homing found
+  the switch re-zeroes, however far the lift has risen; never widen the band
+  to the growing allowance. The drift carries the lower switch below home,
+  never above it, and a press higher up (a broken or flickering wire reads
+  pressed) keeps the position, so a raised lift never reads as home and a
+  100-count bottom check on the position still catches it. Below home the
+  allowance decides. `#HLX` after "Lower switch did not trigger" (either
+  form) drops homing, so the next `#HLD` runs onto the switch and zeroes
+  there; every other `#HLX` keeps homing.
 - Limit switches are normally closed: LOW = not triggered, HIGH = triggered
   or wire broken. Check them every loop before driving the motor; a move
   toward a triggered switch stops.
 - Emergency stop (`stop` / `#HLS`) halts the motor at once (no ramp), is
   handled ahead of any queued command, and also cuts the holofan's power.
   It never clears an ERROR: only `clear` / `#HLX` does.
+- The guard (1.1.0, off until `#HLAG<node>`): with it on, only the guard node
+  starts an upward move (`#HLU`, `#HLH`, an upward `#HLG`), while a permission
+  is live, or powers the fan (`#HLF1,<n>`, n at or below `hw` and above the
+  number the last stop, down or cut retired); a bare `#HLF1` from a WCB is
+  refused. Stops, downs and cuts (`#HLS`, `#HLD`, `#HLF0`) always act, and the
+  USB console is never checked. A permission ends on any stop, down, cut,
+  ERROR, expiry, guard change, maintenance, rejoin or reboot. An ERROR ends
+  it again on every pass while it lasts (a fault already cuts the relay), so
+  nothing is granted and every `#HLF1,<n>` is refused until `#HLX` clears
+  it, even right after a close-ask answered 1 on the lower switch. Keep that:
+  the shared fixture's "ERROR every pass" case pins it.
 - Every move is watched for a stall and ends in ERROR after
   MOVEMENT_TIMEOUT_MS at the latest.
 - Maintenance mode disables the motor driver; limits, e-stop and the USB
@@ -104,7 +136,14 @@ Red and black are motor power, not encoder power. Wrong wiring destroys parts.
 
 Commands are `#HL<COMMAND>[<PARAM>]` terminated by `\r`, sent through a WCB as
 `;wHoloLifter,#HLU\r` or `;w15,#HLU\r`. Only queries reply, as a mesh
-broadcast starting with `#HL:`; actions are silent even on error. The `#HL`
+broadcast starting with `#HL:`; actions are silent even on error. The one
+exception is `#HLQD<var>[,<c>]`: its answer `<c>V,<var>,<0|1>` goes only to
+the asking WCB, as an ensured unicast (`WcbNode::send(sender, ...)`), to set
+that WCB's variable, and `#HLZP0` does not silence it. The guard's lines
+(1.1.0, off by default) answer the same way: `#HLA<n>,<s>,<var>[,<c>]` and the
+close-ask `#HLA<n>,0,<var>[,<c>]` with `<c>V,<var>,<0|1|2>`, and `#HLAG<node>`
+and `#HLF1,<n>` with no answer; a line the guard refuses is answered with a
+broadcast `#HL:REFUSED <line> node=<n>`. The `#HL`
 prefix avoids the prefixes of other droid systems (@ MarcDuino, ? and ; WCB,
 <> Vocalizer, DT/S FlthyHPs, #LE JawaLite). The full reference is
 docs/SERIAL_COMMANDS.md; keep it, and README.md's list of everyday and

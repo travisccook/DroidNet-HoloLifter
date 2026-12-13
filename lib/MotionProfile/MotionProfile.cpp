@@ -26,6 +26,63 @@ uint8_t manualSpeed(bool homed, int32_t remaining, uint8_t cruise, uint8_t floor
   return approachSpeed(remaining, cruise, floor, rampCounts);
 }
 
+uint8_t manualDownSpeed(bool homed, int32_t remaining, uint8_t cruise, uint8_t seekSpeed,
+                        int32_t rampCounts) {
+  // At or below the soft limit approachSpeed would say 0 (stop there, short
+  // of the switch); the lift runs on instead, as it does before homing
+  if (!homed || remaining <= 0) return (cruise < seekSpeed) ? cruise : seekSpeed;
+  return approachSpeed(remaining, cruise, seekSpeed, rampCounts);   // >= min(cruise, seekSpeed)
+}
+
+bool lowerSwitchMissed(int32_t position, int32_t switchPos, int32_t maxOverrun) {
+  return position < switchPos - maxOverrun;
+}
+
+int32_t driftTolerance(int32_t travel) {
+  int32_t t = (travel > 0) ? travel / DRIFT_TOLERANCE_TRAVEL_DIV : 0;
+  return (t > LOWER_SWITCH_OVERRUN_COUNTS) ? t : LOWER_SWITCH_OVERRUN_COUNTS;
+}
+
+int32_t driftAllowance(int32_t travel, int32_t riseSinceRef) {
+  int32_t grown = LOWER_SWITCH_OVERRUN_COUNTS +
+                  ((riseSinceRef > 0) ? riseSinceRef / DRIFT_TOLERANCE_TRAVEL_DIV : 0);
+  int32_t least = driftTolerance(travel);
+  return (grown > least) ? grown : least;
+}
+
+int32_t addRise(int32_t riseSinceRef, int32_t delta) {
+  if (delta <= 0) return riseSinceRef;
+  return (riseSinceRef > INT32_MAX - delta) ? INT32_MAX : riseSinceRef + delta;
+}
+
+bool stallMissedLowerSwitch(bool homed, int32_t position, int32_t switchPos, bool pinPressed) {
+  return homed && position < switchPos && !pinPressed;
+}
+
+bool rezeroAtLowerSwitch(bool ranOnto, int32_t position, int32_t switchPos) {
+  return ranOnto && position <= switchPos + LOWER_SWITCH_REZERO_ABOVE_COUNTS;
+}
+
+bool reanchorAtUpperSwitch(bool ranOnto, int32_t position, int32_t switchPos, int32_t tolerance) {
+  return ranOnto && position >= switchPos - tolerance;
+}
+
+bool homedAfterClear(bool homed, bool lowerSwitchMissedError) {
+  return homed && !lowerSwitchMissedError;
+}
+
+int32_t relativeTarget(int32_t position, int32_t delta, int32_t lower, int32_t upper) {
+  int32_t target = position + delta;
+  if (delta > 0) {
+    if (target > upper) target = upper;
+    if (target < position) target = position;   // already above the upper soft limit
+  } else {
+    if (target < lower) target = lower;
+    if (target > position) target = position;   // already below the lower soft limit
+  }
+  return target;
+}
+
 int32_t marginFromStored(uint8_t version, int32_t margin) {
   return (version == 1) ? margin * 2 : margin;
 }

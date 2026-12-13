@@ -5,7 +5,7 @@ droid's dome. It runs on a SparkFun ESP32 Thing Plus, drives a small geared
 motor with encoder feedback between two limit switches, and switches the
 holofan's power with a relay. It is a node (id 15, alias "HoloLifter") on Greg
 Hulette's WCB ESP-NOW mesh, so any droid controller wired to a WCB can move it
-with a line like `;wHoloLifter,#HLU`.
+with a line like `;wHoloLifter,#HLU` (with the guard on, below, only the guard node can send that).
 
 Its companion is [DroidNet-HoloFan](https://github.com/travisccook/DroidNet-HoloFan),
 replacement firmware that puts the holofan itself on the same mesh.
@@ -80,6 +80,37 @@ not yet been compiled for the board or run on the lift. What it changes, and
 what still has to be tried on the lift, is in docs/TESTING_PLAN.md,
 section 5.
 
+Firmware 1.0.3 adds #HLQD (below), and a homed #HLD now ends on the lower
+limit switch instead of at the soft limit just above it. It too has passed
+only the unit tests: not yet compiled for the board, run on the lift or
+tried with a WCB (docs/TESTING_PLAN.md, section 6). Since then the `;V` form
+of #HLQD has answered a WCB on one lift; the `@` form has not been tried.
+
+Firmware 1.1.0 adds the lift guard (below), which is off by default. It has
+been compiled for the board (release/, with the counting-drift changes
+below; release/manifest.json names the commit it was built from) and has
+passed the unit tests, but it has not yet run on the lift or been tried
+with a WCB (docs/TESTING_PLAN.md, section 7). Coming from 1.0.2 with the guard off, you get 1.0.3's #HLQD and
+homed #HLD, plus two fixes: #HLQD answers 1 for a lift lowering onto its
+lower switch, and a mesh #HLD while the lift is already lowering is not run
+again. #HLI and #HL? answer with longer lines.
+
+1.1.0 also deals with a counting drift seen on a lift running 1.0.3: up
+moves counted fewer encoder counts than down moves, so the position read at
+the lower switch fell on every trip, and 1.0.3's 40-count check stopped
+normal descents in ERROR, once leaving the lift just short of its switch
+with every later #HLD ending in the same ERROR at once. The drift is still
+there, but a homed #HLD or goto that runs onto the lower switch now re-zeroes
+the position there (only when the switch is pressed no more than 40 counts
+above home: higher up it is taken for a broken wire and the position is
+kept), a homed #HLU or goto that runs onto the upper switch
+re-anchors it, the check allows a twentieth of the travel (more after long
+runs of gotos that met neither switch), a stall below home with the switch
+open counts as the missed switch, and #HLX after "Lower switch did not
+trigger" drops homing so the next #HLD can land. Not yet tried on the lift
+(docs/TESTING_PLAN.md, section 8; docs/SERIAL_COMMANDS.md, "The counting
+drift").
+
 ---
 
 ## Hardware
@@ -146,16 +177,24 @@ docs/TESTING_PLAN.md has the full bench and mesh test sequence.
 Send them through any WCB as `;wHoloLifter,<command>` or `;w15,<command>`.
 Commands are case-sensitive. Actions never reply, not even on an error;
 queries reply as a mesh broadcast that every WCB writes to its
-broadcast-out ports.
+broadcast-out ports, except #HLQD, which answers only the WCB that asked.
 
 Motion:
 
-    #HLU / #HLD     move up / down to the soft limit, slowing before it
+    #HLU            move up to the soft limit, slowing before it
+    #HLD            move down onto the lower limit switch, slowing before
+                    the soft limit just above it (1.0.3; before, it
+                    stopped at that soft limit); homed, the position is
+                    set back to 0 on the switch (1.1.0)
     #HLS            stop now (also cuts the holofan's power); an error
                     stays an error
     #HLH            run homing
-    #HLG<pos>       go to a position, in encoder counts
-    #HLX            clear an error (e.g. after a stall); keeps homing
+    #HLG<pos>       go to a position, in encoder counts; not homed, it homes
+                    first, which is a full rise to the upper switch
+    #HLX            clear an error (e.g. after a stall); keeps homing, except
+                    after "Lower switch did not trigger": then the next #HLD
+                    runs to the lower switch and zeroes there, and #HLU, #HLH
+                    and #HLG home first, rising to the upper switch (1.1.0)
 
 The lift never homes by itself at power-up. The first #HLU or #HLG homes it
 first; #HLD before homing runs at homing speed down to the lower switch.
@@ -164,12 +203,14 @@ A move ends in an error if the motor stalls or the move takes longer than
 
 Holofan power:
 
-    #HLF1 / #HLF0   relay on / off
+    #HLF1 / #HLF0   relay on / off (with the guard on, #HLF1 only from the
+                    guard node, as #HLF1,<n> below)
 
 Settings (saved):
 
     #HLV<0-255>     speed; below 50 counts as 50 (the lift stalls uphill)
-    #HLM<n>         stop n counts short of each limit switch (default 40)
+    #HLM<n>         stop n counts short of each limit switch (default 40);
+                    #HLD still runs on onto the lower switch
     #HLCFGRST       reset the saved settings to their defaults
 
 Queries:
@@ -177,10 +218,48 @@ Queries:
     #HLQ  -> #HL:STATUS state=<s> pos=<n> target=<n> homed=<0|1> speed=<n> limits=<u>,<l> fan=<0|1>
     #HLP  -> #HL:POS <n>
     #HLL  -> #HL:LIMITS upper=<0|1> lower=<0|1>
-    #HLI  -> #HL:INFO ver=<firmware> board=ESP32ThingPlus slot=<app0|app1>
+    #HLI  -> #HL:INFO ver=<firmware> board=ESP32ThingPlus slot=<app0|app1> guard=<node> hw=<n> perm=<n|0>
     #HL?  -> #HL:HELP <one-line command list>
 
     #HLR            reboot (stops the lift first; homing is lost)
+
+Is the lift down? (1.0.3, not yet tried on a lift):
+
+    #HLQD<var>      answers the asking WCB with ;V,<var>,1 (lift on its
+                    lower switch and not moving) or ;V,<var>,0, which sets
+                    that WCB's variable <var> for an IF in a stored command
+    #HLQD<var>,<c>  the same, for a WCB whose command character is <c>
+                    (:V,<var>,1 ...)
+
+`<var>` is a WCB variable name: 1-15 letters, digits or underscores. The
+answer goes to that one WCB only, as an ensured unicast, even with replies
+off (#HLZP0). #HLD leaves the lift on its lower switch, so #HLQD answers 1
+after it; after #HLH the lift rests just above the switch and answers 0
+(send #HLD). A lift that stops short of its lower switch answers 0.
+
+The limit switches are normally closed, so a broken lower-switch wire reads
+as pressed and #HLQD then answers 1 wherever the lift is, even raised.
+Before relying on it, raise the lift and check that #HLL shows lower=0
+(docs/SERIAL_COMMANDS.md, "#HLQD").
+
+Permission to rise (1.1.0, not yet tried on a lift; off until #HLAG<node>):
+
+    #HLAG<node>              node 1-20 is the only one that may start the lift
+                             upward or power the fan; 0 turns the guard off
+    #HLA<n>,<s>,<var>[,<c>]  grant permission n for s seconds (1-600);
+                             answers ;V,<var>,1 given, 0 not, 2 guard off or
+                             not the guard node
+    #HLA<n>,0,<var>[,<c>]    close-ask: 1 if the lift is down and no
+                             permission is left
+    #HLF1,<n>                fan on, numbered, from the guard node
+
+With the guard on, #HLU, #HLH, an upward #HLG and #HLF1 from any other node
+are refused and answered `#HL:REFUSED <line> node=<n>`. #HLS, #HLD, #HLF0 and
+the USB console are never refused. While the lift is in ERROR it grants
+nothing and refuses every #HLF1,<n>, even after a close-ask it answered 1:
+clear the ERROR with #HLX, then ask again with a new number.
+docs/SERIAL_COMMANDS.md, "Permission to rise", has the rest. If a check
+stops part-way, `;w15,#HLAG0` from any WCB turns the guard off.
 
 Node settings (saved):
 

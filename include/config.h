@@ -12,8 +12,13 @@
 #include "motion_config.h"  // motion constants (also used by the native tests)
 
 // ===== Firmware Version =====
-#define HOLOLIFTER_VERSION "1.0.2"   // code-review fixes (console CRLF, #HLS retries, stall/timeout, OTA validity)
-#define HOLOLIFTER_DATE    "2026-11-16"
+#define HOLOLIFTER_VERSION "1.1.0"   // the lift guard: an opt-in refusal to rise without a fresh numbered
+                                     // permission from one node; #HLQD answers 1 for a lift lowering onto its
+                                     // switch; a repeated mesh #HLD while lowering is not run again; the
+                                     // counting drift: re-zero / re-anchor where a homed move or goto meets its
+                                     // switch, an overrun check sized to the travel and the rise since then, a
+                                     // stall below home as the missed switch, #HLX after it drops homing
+#define HOLOLIFTER_DATE    "2026-12-07"
 
 // ===== Hardware Pin Assignments =====
 

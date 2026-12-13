@@ -17,10 +17,90 @@ uint8_t approachSpeed(int32_t remaining, uint8_t cruise, uint8_t floor, int32_t 
 int16_t gotoSpeed(int32_t error, int8_t dir, uint8_t cruise, uint8_t floor,
                   int32_t rampCounts, int32_t deadband);
 
-// Speed for a manual up/down move. Not homed (no soft limits yet): the
+// Speed for a manual up move. Not homed (no soft limits yet): the
 // safe speed, or cruise if lower. Homed: approachSpeed toward the soft limit.
 uint8_t manualSpeed(bool homed, int32_t remaining, uint8_t cruise, uint8_t floor,
                     int32_t rampCounts, uint8_t unhomedSpeed);
+
+// Speed for a manual down move (#HLD), which always ends on the lower limit
+// switch (the caller stops on it before asking for a speed). remaining =
+// position - lower soft limit. Homed and above the soft limit: approachSpeed
+// with seekSpeed as its floor, so the lift slows to seekSpeed there. Not
+// homed, or at or below the soft limit: seekSpeed, on until the switch.
+// Never above cruise.
+uint8_t manualDownSpeed(bool homed, int32_t remaining, uint8_t cruise, uint8_t seekSpeed,
+                        int32_t rampCounts);
+
+// A homed #HLD that is more than maxOverrun counts below switchPos (where
+// homing found the lower switch) and still has not seen the switch trigger:
+// the switch or its wire is faulty, so the move must stop.
+bool lowerSwitchMissed(int32_t position, int32_t switchPos, int32_t maxOverrun);
+
+// How far (counts) the counted position may have drifted from where homing
+// found a limit switch by the time the lift meets that switch again: up moves
+// count fewer counts than down moves over the same distance. travel /
+// DRIFT_TOLERANCE_TRAVEL_DIV, never below LOWER_SWITCH_OVERRUN_COUNTS (also
+// for travel <= 0, not homed). The least of driftAllowance().
+int32_t driftTolerance(int32_t travel);
+
+// The drift allowed for now: riseSinceRef is the counted rise since the
+// position was last referenced (homing, or a switch a homed move ran onto).
+// Gotos stop short of the switches, so a lift moved only by gotos (a slider)
+// meets no reference however long it runs, and the drift grows with each
+// rise: LOWER_SWITCH_OVERRUN_COUNTS + riseSinceRef / DRIFT_TOLERANCE_TRAVEL_DIV,
+// never below driftTolerance(travel). A homed #HLD's maxOverrun
+// (lowerSwitchMissed), and the tolerance of the re-anchor. Never the re-zero's:
+// the drift carries the lower switch below home, not above it.
+int32_t driftAllowance(int32_t travel, int32_t riseSinceRef);
+
+// riseSinceRef after the position moved by delta counts: upward counts only,
+// saturating at INT32_MAX.
+int32_t addRise(int32_t riseSinceRef, int32_t delta);
+
+// A homed #HLD or downward goto has just stopped on the lower switch: whether
+// to set the position back to switchPos (where homing found the switch, the
+// position reference), so the drift never outlives a trip. Only when the move
+// ran onto the switch (ranOnto: it read open during this move; one that
+// starts on the switch meets no new reference) and the switch is not pressed
+// more than LOWER_SWITCH_REZERO_ABOVE_COUNTS above switchPos. That band is
+// fixed, never the drift allowance: the drift makes the switch read below
+// switchPos, and a press higher up is a broken or flickering lower wire (it
+// reads pressed anywhere), so the position is kept and a lift stopped above
+// the band never reads as home. Any landing below switchPos counts:
+// lowerSwitchMissed has let it land.
+bool rezeroAtLowerSwitch(bool ranOnto, int32_t position, int32_t switchPos);
+
+// A homed #HLU or upward goto has just stopped on the upper switch: whether
+// to set the position to switchPos (where homing found that switch:
+// HOME_OFFSET_COUNTS + travel), so the moves after it count from a known
+// point. Only when the move ran onto the switch, and the switch is not
+// pressed more than tolerance below switchPos (a broken upper wire reads
+// pressed anywhere).
+bool reanchorAtUpperSwitch(bool ranOnto, int32_t position, int32_t switchPos, int32_t tolerance);
+
+// A homed #HLD has stalled: whether that is its lower switch missed rather
+// than a jam. Below switchPos (where homing found the switch) with the
+// switch's pin still reading open, the lift has run onto its end stop under a
+// switch that never read pressed before lowerSwitchMissed() caught it (the
+// end stop can sit closer than the allowance). Not homed, the position means
+// nothing: a plain stall.
+bool stallMissedLowerSwitch(bool homed, int32_t position, int32_t switchPos, bool pinPressed);
+
+// Whether the lift stays homed when #HLX clears an ERROR. Not after a homed
+// #HLD missed its lower switch (lowerSwitchMissed, or stallMissedLowerSwitch):
+// the position, or the switch, cannot be trusted, and a lift stopped past the
+// overrun line would meet the check again on every #HLD. Un-homed, #HLD runs
+// onto the switch at the homing-down speed and zeroes there; up, home and
+// goto home first (a full rise to the upper switch). Any other ERROR keeps
+// homing, as before 1.1.0.
+bool homedAfterClear(bool homed, bool lowerSwitchMissedError);
+
+// Target of a relative move by delta counts (> 0 up, < 0 down), clamped to
+// the soft limit ahead, and never behind the lift: a lift already past that
+// soft limit (a homed #HLD rests on the lower switch, below the lower soft
+// limit) gets its own position, which a goto then refuses as out of range,
+// instead of a move the other way.
+int32_t relativeTarget(int32_t position, int32_t delta, int32_t lower, int32_t upper);
 
 // Soft-limit margin as stored in config `version`. Version 1 applied the
 // margin twice, so its clearance was 2x the stored value; keep that clearance.

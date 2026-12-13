@@ -34,7 +34,8 @@ MotionController::MotionController(MotorControl& motor, Encoder& encoder,
       homed(false),
       upperLimitCalibrated(false), lowerLimitCalibrated(false),
       softLimitLower(0), softLimitUpper(10000), softLimitMargin(SOFT_LIMIT_MARGIN), homedTravel(0),
-      motorMissing(false),
+      switchSeenOpen(false), riseSinceRef(0), riseTrackPos(0),
+      motorMissing(false), lowerSwitchFault(false),
       restStopMs(0), restPos(0), restUpper(false), restLower(false),
       lastPositionTime(0), lastPosition(0) {
 
@@ -56,6 +57,8 @@ void MotionController::begin() {
  * Update motion controller (call in loop())
  */
 void MotionController::update() {
+    trackRise();  // the counting drift: the rise since the position was last referenced
+
     // Both switches triggered while moving: wiring fault, stop now
     if (isMoving() && checkWiring()) {
         return;
@@ -105,11 +108,12 @@ bool MotionController::moveUp(int32_t distance) {
             snprintf(errorMessage, sizeof(errorMessage), "Not homed - relative move refused, home first");
             return false;
         }
-        int32_t target = ENCODER_READ(encoder) + distance;
-        // Clamp to upper soft limit
-        if (SOFT_LIMIT_ENABLED && target > softLimitUpper) {
-            target = softLimitUpper;
-        }
+        // Clamped to the upper soft limit, never below the lift (a goto
+        // then refuses a lift already past that limit; it does not move down)
+        int32_t pos = ENCODER_READ(encoder);
+        int32_t target = SOFT_LIMIT_ENABLED
+            ? motionprofile::relativeTarget(pos, distance, softLimitLower, softLimitUpper)
+            : pos + distance;
         return gotoPosition(target);
     }
 
@@ -149,16 +153,20 @@ bool MotionController::moveDown(int32_t distance) {
             snprintf(errorMessage, sizeof(errorMessage), "Not homed - relative move refused, home first");
             return false;
         }
-        int32_t target = ENCODER_READ(encoder) - distance;
-        // Clamp to lower soft limit
-        if (SOFT_LIMIT_ENABLED && target < softLimitLower) {
-            target = softLimitLower;
-        }
+        // Clamped to the lower soft limit, never above the lift: a homed
+        // #HLD rests on the lower switch, below that limit, and "down 500"
+        // there must not move the lift up to it (the goto refuses instead)
+        int32_t pos = ENCODER_READ(encoder);
+        int32_t target = SOFT_LIMIT_ENABLED
+            ? motionprofile::relativeTarget(pos, -distance, softLimitLower, softLimitUpper)
+            : pos - distance;
         return gotoPosition(target);
     }
 
     // Not homed: no auto-home; handleManualDown runs at the homing-down
-    // speed until the lower switch stops it (and zeroes the position there)
+    // speed until the lower switch stops it (and zeroes the position there).
+    // Homed: it slows to that speed before the lower soft limit and runs on
+    // at it until the lower switch stops it (handleManualDown)
     if (!homed) {
         DEBUG_PRINTLN(F("DOWN before homing - slow speed to lower switch"));
     }
@@ -225,8 +233,15 @@ bool MotionController::gotoPosition(int32_t target) {
         }
     }
 
+    int8_t dir = (target >= ENCODER_READ(encoder)) ? 1 : -1;
+    // A goto from rest or from another move, or one that turns round, has
+    // not yet seen the switch ahead open (only a move that runs onto its
+    // switch takes it as the position reference: referenceAtSwitch)
+    if (state != MOVING_TO_TARGET || dir != moveDir) {
+        switchSeenOpen = false;
+    }
     targetPosition = target;
-    moveDir = (target >= ENCODER_READ(encoder)) ? 1 : -1;
+    moveDir = dir;
 
     // Reset stall detection to avoid false positive at start
     lastPosition = ENCODER_READ(encoder);
@@ -303,10 +318,96 @@ bool MotionController::clearError() {
         motor.stop();  // Use stop() not brake() - allow platform to coast
         currentSpeed = 0;
         errorMessage[0] = '\0';  // Clear error message
+        // A homed #HLD that missed its lower switch: drop homing, or a lift
+        // stopped past the overrun line meets the check again on every #HLD
+        // and can never be lowered onto its switch (1.0.3 kept homing here)
+        bool keepHomed = motionprofile::homedAfterClear(homed, lowerSwitchFault);
+        lowerSwitchFault = false;
+        if (homed && !keepHomed) {
+            dropHoming();
+            Console.println(F("Not homed: down runs onto the lower switch and zeroes there; up, home and goto home first, rising to the upper switch"));
+        }
         setState(IDLE);
         DEBUG_PRINTLN(F("Error cleared, returning to IDLE"));
     }
     return true;
+}
+
+void MotionController::dropHoming() {
+    // The soft limits stay as they are; nothing uses them until homing sets them again
+    homed = false;
+    homedTravel = 0;
+    upperLimitCalibrated = false;
+    lowerLimitCalibrated = false;
+}
+
+void MotionController::lowerSwitchError(bool stalled) {
+    lowerSwitchFault = true;  // #HLX then drops homing (clearError)
+    enterErrorState(stalled ? "Lower switch did not trigger (stalled) - check lower switch"
+                            : "Lower switch did not trigger - check lower switch");
+}
+
+// ===== The counting drift (1.1.0) =====
+
+void MotionController::trackRise() {
+    // Only moving passes count: at rest an encoder resting on an edge can
+    // flicker, and each flicker would count as a rise
+    int32_t pos = ENCODER_READ(encoder);
+    if (isMoving()) {
+        riseSinceRef = motionprofile::addRise(riseSinceRef, pos - riseTrackPos);
+    }
+    riseTrackPos = pos;
+}
+
+int32_t MotionController::driftAllowance() const {
+    return motionprofile::driftAllowance(homedTravel, riseSinceRef);
+}
+
+void MotionController::positionReferenced() {
+    // Any encoder re-zero must also clear homingBackoffUnfinished (its start
+    // is in the old frame); homed, it is already false
+    homingBackoffUnfinished = false;
+    riseSinceRef = 0;
+    riseTrackPos = ENCODER_READ(encoder);  // the write is not a rise
+}
+
+void MotionController::referenceAtSwitch(int8_t dir) {
+    // Called with the motor stopped on the switch ahead, before going IDLE
+    // (the rest supervision then reads its baseline in the new frame).
+    // Homing finds the switches itself; not homed, there is no reference.
+    if (!homed) {
+        return;
+    }
+    int32_t pos = ENCODER_READ(encoder);
+    if (dir > 0) {
+        int32_t allowed = driftAllowance();
+        int32_t top = HOME_OFFSET_COUNTS + homedTravel;  // where homing found the upper switch
+        if (motionprofile::reanchorAtUpperSwitch(switchSeenOpen, pos, top, allowed)) {
+            ENCODER_WRITE(encoder, top);
+            positionReferenced();
+            Console.printf("Upper switch: position %ld re-anchored to %ld\n", (long)pos, (long)top);
+        } else if (switchSeenOpen) {
+            // Pressed far below where homing found it: a broken upper wire
+            // reads pressed, so this is no reference
+            Console.printf("Upper switch pressed at %ld, over %ld below %ld: position kept - check upper switch\n",
+                           (long)pos, (long)allowed, (long)top);
+        }
+    } else {
+        // Not the drift allowance: the drift carries the lower switch below
+        // home, and an allowance grown by a long rise would take a press at
+        // half height (a broken or flickering wire) for home. Above home only
+        // a small fixed band re-zeroes (LOWER_SWITCH_REZERO_ABOVE_COUNTS)
+        if (motionprofile::rezeroAtLowerSwitch(switchSeenOpen, pos, HOME_OFFSET_COUNTS)) {
+            ENCODER_WRITE(encoder, HOME_OFFSET_COUNTS);
+            positionReferenced();
+            Console.printf("Lower switch: position %ld re-zeroed\n", (long)pos);
+        } else if (switchSeenOpen) {
+            // Pressed above that band: a broken lower wire reads pressed, so
+            // this is no reference
+            Console.printf("Lower switch pressed at %ld, over %ld above home: position kept - check lower switch\n",
+                           (long)pos, (long)LOWER_SWITCH_REZERO_ABOVE_COUNTS);
+        }
+    }
 }
 
 // ===== Status Queries =====
@@ -611,10 +712,12 @@ void MotionController::handleHoming() {
                 return;
             }
 
-            // Reset encoder to home position
-            // Any encoder re-zero must also clear homingBackoffUnfinished (its
-            // start is in the old frame); here the back-off already completed
+            // Reset encoder to home position. positionReferenced() clears
+            // homingBackoffUnfinished, as any encoder re-zero must (its start
+            // is in the old frame; here the back-off already completed), and
+            // starts the counting drift's rise again
             ENCODER_WRITE(encoder, HOME_OFFSET_COUNTS);
+            positionReferenced();
 
             // Verify encoder reset
             DEBUG_PRINT(F("  Encoder after reset: "));
@@ -748,11 +851,17 @@ void MotionController::handleMovingToTarget() {
         return;
     }
 
-    // Check limits
+    // Check limits. A homed goto that ran onto the switch ahead takes it as
+    // the position reference, as #HLU and #HLD do (1.1.0): gotos stop at
+    // their targets, short of the switches, so a lift moved by gotos (a
+    // slider) meets a reference only when the drift has carried a rise onto
+    // the upper switch
     if (checkLimits(moveDir)) {
+        referenceAtSwitch(moveDir);
         setState(IDLE);
         return;
     }
+    switchSeenOpen = true;  // the switch ahead reads open on this pass
 
     if (checkMoveTimeout()) {
         return;
@@ -785,11 +894,17 @@ void MotionController::handleManualUp() {
     if (upperLimit.isTriggered()) {
         motor.stop();  // Stop motor (298:1 gearing provides natural holding resistance)
         currentSpeed = 0;
-        // (No calibration here: homed is only ever set by the homing sequence)
+        // homed is only ever set by the homing sequence. A homed lift that ran
+        // onto the switch takes it as the position reference again (1.1.0): up
+        // moves count fewer counts than down moves, so a raise meets the switch
+        // below where homing found it, and the descent after it counts the
+        // homed travel from there
+        referenceAtSwitch(1);
         setState(IDLE);
         DEBUG_PRINTLN(F("Upper limit reached"));
         return;
     }
+    switchSeenOpen = true;  // the upper switch reads open on this pass
 
     // Check software limits (direction = +1 for UP)
     if (checkSoftLimits(1)) {  // only once homed
@@ -825,7 +940,10 @@ void MotionController::handleManualUp() {
 }
 
 void MotionController::handleManualDown() {
-    // Manual downward movement
+    // Manual downward movement: it always ends on the lower limit switch, so
+    // a lift sent down rests on it and #HLQD can report it down. (Before
+    // 1.0.3 a homed down stopped at the lower soft limit, a margin above the
+    // point where homing found the switch: the switch was open there.)
 
     // Check lower limit
     if (lowerLimit.isTriggered()) {
@@ -843,24 +961,45 @@ void MotionController::handleManualDown() {
             softLimitLower = HOME_OFFSET_COUNTS + softLimitMargin;
             lowerLimitCalibrated = true;
             DEBUG_PRINTLN(F("Lower limit: position zeroed, not homed"));
+        } else {
+            // Homed and ran onto the switch: it is the position reference, as
+            // in homing (which also zeroes at the debounced trigger, approached
+            // at this speed). Up moves count fewer counts than down moves, so
+            // without this the position read here fell on every trip (1.1.0)
+            referenceAtSwitch(-1);
         }
 
         setState(IDLE);
         DEBUG_PRINTLN(F("Lower limit reached"));
         return;
     }
+    switchSeenOpen = true;  // the lower switch reads open on this pass
 
-    // Check software limits (direction = -1 for DOWN)
-    if (lowerLimitCalibrated && checkSoftLimits(-1)) {
-        motor.stop();  // Stop motor (298:1 gearing provides natural holding resistance)
-        currentSpeed = 0;
-        setState(IDLE);
+    // Homed: past the lower soft limit the lift runs on toward the switch.
+    // Still not triggered well below where homing found it: the switch (or
+    // its wire: a signal shorted to GND never reads triggered) is faulty.
+    // "Well below" allows for the counting drift (driftAllowance(): a
+    // twentieth of the travel, or more after a long rise that met no switch;
+    // 1.0.3's fixed 40 was overrun by normal descents). The raw pin must
+    // agree: a switch that is pressed but still debouncing (20 ms plus a loop
+    // pass) is not missed; the next pass stops on it above
+    if (homed && motionprofile::lowerSwitchMissed(ENCODER_READ(encoder), HOME_OFFSET_COUNTS, driftAllowance())
+        && !lowerLimit.getRawState()) {
+        lowerSwitchError(false);
         return;
     }
 
-    // Check stall
+    // Check stall. Homed, below home and the switch's pin still open: the
+    // lift has run onto its end stop under a switch that never read pressed,
+    // before the check above caught it (the end stop can sit closer than the
+    // allowance). The same fault, so #HLX drops homing after it too (1.1.0)
     if (checkStall()) {
-        enterErrorState("Motor stalled");
+        if (motionprofile::stallMissedLowerSwitch(homed, ENCODER_READ(encoder), HOME_OFFSET_COUNTS,
+                                                  lowerLimit.getRawState())) {
+            lowerSwitchError(true);
+        } else {
+            enterErrorState("Motor stalled");
+        }
         return;
     }
 
@@ -868,12 +1007,12 @@ void MotionController::handleManualDown() {
         return;
     }
 
-    // Move down at target speed, slowing down before the lower soft limit;
-    // homing speed until homed (no soft limits yet)
+    // Move down at target speed, slowing to the homing-down speed before the
+    // lower soft limit, then on at that speed onto the lower switch; homing
+    // speed all the way until homed (no soft limits yet)
     int32_t remaining = ENCODER_READ(encoder) - softLimitLower;
-    setMotorSpeed(-motionprofile::manualSpeed(SOFT_LIMIT_ENABLED && homed, remaining, targetSpeed,
-                                              MOTOR_APPROACH_SPEED_DOWN, DECEL_RAMP_COUNTS,
-                                              MOTOR_HOMING_DOWN_SPEED));
+    setMotorSpeed(-motionprofile::manualDownSpeed(SOFT_LIMIT_ENABLED && homed, remaining, targetSpeed,
+                                                  MOTOR_HOMING_DOWN_SPEED, DECEL_RAMP_COUNTS));
 }
 
 void MotionController::handleStopped() {
@@ -1008,6 +1147,10 @@ void MotionController::setState(MotionState newState) {
         previousState = state;
         state = newState;
         stateStartTime = millis();
+
+        if (newState == MANUAL_UP || newState == MANUAL_DOWN) {
+            switchSeenOpen = false;  // not yet seen the switch ahead open in this move
+        }
 
         if (newState == IDLE || newState == STOPPED || newState == ERROR) {
             // Rest supervision: first stop re-send on the next tick

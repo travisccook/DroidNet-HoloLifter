@@ -6,7 +6,7 @@
 // Speeds (0-255)
 #define MOTOR_MAX_SPEED      255         // Maximum motor speed
 #define MOTOR_HOMING_SPEED   80          // Homing speed upward (Pololu 5172: slower for control)
-#define MOTOR_HOMING_DOWN_SPEED 60       // Homing speed downward (gravity-assisted)
+#define MOTOR_HOMING_DOWN_SPEED 60       // Homing speed downward (gravity-assisted); every #HLD ends on the lower switch at it
 
 // Deceleration profile (lib/MotionProfile) for gotos and for manual moves
 // toward a soft limit. The motor cannot brake (SCMD has no brake mode), so
@@ -17,7 +17,8 @@
 #define POSITION_DEADBAND    10          // Counts within target = "at position"
 
 // Soft limits
-#define SOFT_LIMIT_MARGIN    40          // Stop this many counts short of each limit switch (applied once since config v2)
+#define SOFT_LIMIT_MARGIN    40          // Stop this many counts short of each limit switch (applied once since config v2);
+                                         // not #HLD, which runs on from the lower soft limit onto the lower switch (1.0.3)
 #define SOFT_LIMIT_MARGIN_MIN 40         // Smallest margin accepted (#HLM, flash); largest is travel/2
 #define SOFT_LIMIT_MARGIN_MAX_UNHOMED 500  // Largest margin accepted before homing (travel unknown)
 
@@ -32,5 +33,28 @@
 
 // Homing
 #define HOMING_BACKOFF_MAX_COUNTS 150    // Max travel down to get off the upper switch before homing calls it a fault
+
+// Homed #HLD: ERROR if the lower switch has not triggered driftAllowance()
+// counts below where homing found it (a switch whose signal is shorted to GND
+// never reads triggered): travel / DRIFT_TOLERANCE_TRAVEL_DIV, or
+// LOWER_SWITCH_OVERRUN_COUNTS + the counted rise since the position was last
+// referenced / DRIFT_TOLERANCE_TRAVEL_DIV when that is more (lib/MotionProfile).
+// On a lift, up moves counted 25-71 fewer counts than down moves over the
+// same distance, so 1.0.3's fixed 40 stopped normal descents in ERROR with the
+// switch pressed 45-50 counts below. 1.1.0: a twentieth of the travel, about
+// 150 counts on a lift of about 3,000, growing with long runs of gotos that
+// meet neither switch. Not yet tried on the lift.
+#define LOWER_SWITCH_OVERRUN_COUNTS 40   // the smallest allowance (and 1.0.3's only one)
+#define DRIFT_TOLERANCE_TRAVEL_DIV  20   // allowance = travel / 20, or 40 + rise / 20, when larger
+
+// A homed #HLD or goto that runs onto the lower switch re-zeroes the position
+// there only when the switch reads pressed at most this many counts above
+// home (any landing below home counts: the overrun check let it land). The
+// drift makes the switch read below home, never above it, so a press higher
+// up is a broken or flickering lower wire and the position is kept. Fixed: it
+// never grows with the rise, never exceeds LOWER_SWITCH_OVERRUN_COUNTS, and
+// stays under the 100-count margin of a bottom check on the position, so a
+// lift stopped above it is never reported at home.
+#define LOWER_SWITCH_REZERO_ABOVE_COUNTS 40
 
 #endif

@@ -14,8 +14,20 @@ environment and Unity:
 
     SUITE                 COVERS
     -------------------   ----------------------------------------------
-    test_lift_commands    #HL parser and reply formatting
-    test_motion_profile   speed ramp before the stop point, margin load
+    test_lift_commands    #HL parser and reply formatting; #HLQD's
+                          parser, "down" decision and answer text
+    test_lift_guard       the guard (1.1.0): grammar, answers, permission,
+                          ends, gate, the two fixes, a lift no longer
+                          homed after #HLX, and the replay of
+                          test/fixtures/lift-guard-cases.json
+    test_motion_profile   speed ramp before the stop point, margin load;
+                          #HLD's run onto the lower switch, its overrun
+                          check, relative-move targets; 1.1.0: the drift
+                          allowance (from the travel and the rise since
+                          the last reference), the re-zero at the lower
+                          switch, the re-anchor at the upper one, slider
+                          runs of gotos, a stall below home as the missed
+                          switch, #HLX after a missed lower switch
     test_node_config      #HLZ commands, "mesh ..." console, validation
     test_maint_core       maintenance-mode state machine, OTA validity gate
     test_power_cycle      three short power cycles enter maintenance mode
@@ -26,7 +38,24 @@ environment and Unity:
 test/i2c_scanner is an on-hardware sketch and is never built natively.
 
 The tools have Python tests (tools/test_hlcon.py with a fake serial port,
-tools/test_check_private.py):
+tools/test_check_private.py). tools/test_holomesh_hlqd.py reads
+src/HoloMesh.cpp, which needs the Arduino core and so has no native test, and
+checks that the #HLQD answer goes to the asking WCB as an ensured unicast
+(WcbNode::send(sender, text)), never as a broadcast and whatever #HLZP says.
+tools/test_motion_down.py does the same for
+lib/MotionController/MotionController.cpp: a #HLD ends on the lower switch
+(no stop at the lower soft limit), with the overrun check, and relative moves
+use the clamped target; 1.1.0: the check's allowance comes from the homed
+travel and the rise since the last reference (counted on every moving pass),
+a homed #HLD or goto re-zeroes and a homed #HLU or goto re-anchors where it
+runs onto its switch, a stall below home with the pin open is the missed
+switch, and #HLX drops homing after a missed lower switch (only then).
+tools/test_holomesh_guard.py reads src/HoloMesh.cpp the same way and checks
+the guard's wiring: every line asks the guard first, a refusal is printed and
+broadcast, the guard's answers go out as #HLQD's do, every end that is not a
+line ends the permission, and NVS keeps the guard and hw.
+tools/test_gen_guard_cases.py checks the shared fixture and that the native
+suite's copy of it is what its generator writes:
 
     python3 -B -m unittest discover -s tools -p 'test_*.py'
 
@@ -51,7 +80,11 @@ safety, and at full speed the lift can coast onto them.
                                                         lower one, then homed=1
     B5    up 500 / down 500 (relative moves)            moves about 500 counts each way
     B6    goto <mid-travel>, stop during the move        stops at once, state STOPPED
-    B7    up, then down (full travel, slow speed)       stops short of each switch (margin)
+    B7    up, then down (full travel, slow speed)       up stops short of the upper switch
+                                                        (margin); down slows before the lower
+                                                        soft limit and runs on onto the lower
+                                                        switch (1.0.3; before, it stopped
+                                                        short of it too)
     B8    pull a limit-switch wire while moving         motor stops (open switch = triggered)
     B9    relay on / relay off                          relay clicks, fan power on / off
     B10   stop while the relay is on                    lift stops and fan power goes off
@@ -68,9 +101,14 @@ serial console:
     M1    ?WDP,LIST on a WCB            the node is listed a few seconds after it boots
     M2    ;wHoloLifter,#HLQ             #HL:STATUS ... on every WCB broadcast-out port
     M3    ;w15,#HLQ                     the same reply (by node id)
-    M4    ;wHoloLifter,#HLU / #HLS      moves / stops; actions never reply
+    M4    ;wHoloLifter,#HLU / #HLS      moves / stops; actions never reply (with the
+                                        guard on, #HLU is refused from any WCB but
+                                        the guard node: send ;wHoloLifter,#HLAG0
+                                        first)
     M5    ;wHoloLifter,#HLZP0, #HLQ     no reply; #HLZP1 turns replies back on
-    M6    ;wHoloLifter,#HLF1 / #HLF0    fan power on / off
+    M6    ;wHoloLifter,#HLF1 / #HLF0    fan power on / off (with the guard on, #HLF1
+                                        is refused from any WCB but the guard node:
+                                        send ;wHoloLifter,#HLAG0 first)
     M7    ;wHoloLifter,#HLZQ            #HL:NODE ... with the link counters
 
 Replies are best-effort broadcasts: if one is missing, ask again before
@@ -123,3 +161,270 @@ is meant to do, not as a result. Start with `pio run`, then B1-B10 again.
     N16   maintenance and back, several times           on the mesh again each time; the line
                                                         "[mesh] radio is down; restarting it"
                                                         means the 5 s retry had to step in
+
+## 6. Firmware 1.0.3: #HLQD and #HLD onto the switch, not yet tried on hardware
+
+1.0.3 adds `#HLQD<var>[,<c>]` (docs/SERIAL_COMMANDS.md, "#HLQD"), and a
+homed #HLD now runs on past the lower soft limit onto the lower switch, so
+that #HLQD can answer 1 after a retract (before, it stopped at the soft
+limit, where the switch is open). It has passed the native and Python tests
+only: it has not been compiled for the ESP32, run on the lift or tried with
+a WCB. Until each step below has been done, treat its EXPECT column as what
+the code is meant to do, not as a result. Start with `pio run`, then B1-B7
+again.
+
+Over USB (`hl` prints the answer instead of sending it):
+
+    STEP  WHAT                                          EXPECT
+    ----  --------------------------------------------  ---------------------------------------
+    D1    not homed: down (runs onto the lower          ;V,liftdown,1
+          switch), then hl #HLQDliftdown
+    D2    down again from mid-travel, and while it is   ;V,liftdown,0
+          still lowering: hl #HLQDliftdown
+    D3    lift up (up, or goto mid-travel), stopped:    ;V,liftdown,0
+          hl #HLQDliftdown
+    D4    on the lower switch: hl #HLQDliftdown,:       :V,liftdown,1
+    D5    on the lower switch: hl #hlqdLiftDown         ;V,LiftDown,1 (the name keeps its case)
+    D6    hl #HLQD, hl #HLQDlift-down,                  #HL:ERROR badcmd (...) each, no answer
+          hl #HLQDliftdown,a, hl #HLQD1234567890123456
+    D7    home; when it is done: limits, pos and        homing ends at the lower soft limit
+          hl #HLQDliftdown                              (pos about 40, the margin): lower=0,
+                                                        ;V,liftdown,0
+    D8    then down; when it stops: status, limits,     it runs on at the homing-down speed
+          hl #HLQDliftdown                              onto the lower switch and stops there:
+                                                        IDLE, lower=1, pos near 0 (note it),
+                                                        ;V,liftdown,1 (before 1.0.3 a homed
+                                                        down stopped at the soft limit: 0)
+    D9    homed, speed 128: up to the top, then down;   slows down before the lower soft
+          when it stops: status, limits,                limit, then the same as D8; no
+          hl #HLQDliftdown                              ERROR (note pos)
+    D10   on the lower switch after D8: down 500        ERROR Target <pos> below lower limit
+                                                        40; the lift does not move (before
+                                                        1.0.3 it went up to the soft limit)
+    D11   stop the lift a little above the lower        ;V,liftdown,0
+          switch (stop while lowering), then
+          hl #HLQDliftdown
+    D12   lift raised and still: unplug the lower       lower=1 and ;V,liftdown,1 (a broken
+          switch, then limits and hl #HLQDliftdown;     lower wire reads pressed: the known
+          unplug the upper one too, the same again;     limit, docs/SERIAL_COMMANDS.md);
+          plug both back in                             both unplugged: ;V,liftdown,0
+    D13   optional, lift out of the droid, hand on      stops in ERROR "Lower switch did not
+          the power: homed, mid-travel, jumper the      trigger - check lower switch" just
+          lower switch's signal (GPIO 27) to GND so     below pos -40. If the lift reaches its end
+          it never reads triggered, then down;          stop first ("Motor stalled") or the
+          remove the jumper, clear                      switch is pressed hard, 40 counts
+                                                        (LOWER_SWITCH_OVERRUN_COUNTS) is too
+                                                        many for this lift: note it. 1.1.0
+                                                        allows a twentieth of the travel
+                                                        or more, and calls a stall below
+                                                        home the same fault: section 8, P5
+
+Through a WCB (its own serial console or a droid controller; ?VAR,GET and
+;V are the WCB's, from its ?HELP,VAR text). Setting the variable to the
+opposite value first shows that the answer arrived:
+
+    STEP  SEND                                          EXPECT
+    ----  --------------------------------------------  ---------------------------------------
+    D14   lift down and still on its switch:            liftdown = 1 on this WCB; no line on
+          ;V,liftdown,0, then                           any WCB's broadcast-out ports
+          ;wHoloLifter,#HLQDliftdown, then
+          ?VAR,GET,liftdown
+    D15   lift up or mid-travel, still: ;V,liftdown,1,  liftdown = 0 while it is lowering
+          then ;wHoloLifter,#HLD and at once            (it was 1: the answer arrived), then
+          ;wHoloLifter,#HLQDliftdown, then              liftdown = 1
+          ?VAR,GET,liftdown; once the lift has
+          stopped on its switch, ask and get again
+    D16   lift up and still: ;V,liftdown,1, then        liftdown = 0
+          ;wHoloLifter,#HLQDliftdown,
+          ?VAR,GET,liftdown
+    D17   lift down: ?VAR,GET,liftdown on another WCB   not set there (only the asking WCB
+                                                        gets the answer)
+    D18   ;wHoloLifter,#HLZP0, then D14 again           liftdown = 1 (#HLQD still answers);
+                                                        #HLQ gets no reply; #HLZP1 after
+    D19   custom command character: ?CMDCHAR,:          liftdown = 1 (the WCB ran
+          on the WCB, then, lift down:                  :V,liftdown,1); then ?CMDCHAR,; to
+          :V,liftdown,0, :wHoloLifter,#HLQDliftdown,:   set it back
+          and ?VAR,GET,liftdown
+    D20   a stored command that closes a panel with     the panel closes only when the lift
+          IF,liftdown=1, run after a separate one       is down on its switch; with the lift
+          that set liftdown to 0, sent #HLD and asked   up or the lift switched off it stays
+                                                        open
+
+## 7. Firmware 1.1.0: the guard
+
+1.1.0 adds the lift guard (docs/SERIAL_COMMANDS.md, "Permission to rise") and
+two fixes that are always on: a lift lowering onto its lower switch counts as
+down for #HLQD, and a mesh #HLD while the lift is already lowering is not run
+again. Its changes for the counting drift have their own steps, section 8.
+On 2026-12-08 the mesh steps LC1 to LC9 and LC8b below passed on one lift in
+a droid, in order and each on its first try, from hw=0; the guard was off
+again at the end (guard=0 hw=4). The USB steps U1 to U6 have not been run:
+until they are, treat their EXPECT column as what the code is meant to do,
+not as a result. Start with `pio run`, then B1-B7 again.
+
+Over USB (`hl` prints what a WCB would be sent):
+
+    STEP  WHAT                                          EXPECT
+    ----  --------------------------------------------  ---------------------------------------
+    U1    guard                                         guard=0 hw=0 perm=0
+    U2    guard 2, then guard                           [guard] guard=2, then guard=2 hw=0 perm=0
+    U3    hl #HLA1,10,v,@                               @V,v,2 (the console is never the guard
+                                                        node)
+    U4    hl #HLU                                       the lift runs, and the console prints
+                                                        [guard] console move, not checked
+    U5    hl #HLAG2 from the console                    the same as U2: guard=2
+    U6    guard off, then guard                         guard=0 hw=0 perm=0
+
+Over the mesh, on any droid: the guard node is WCB 2, another WCB is WCB 1,
+and node 15 is the lift. Pie panels or anything else on the lift's path
+are opened first and then locked open (Pie 3 on the dome), so nothing closed
+meets the lift in LC4. LC8b needs Wi-Fi profile 1 stored on the lift
+(docs/MAINTENANCE_API.md) and a laptop on that network. The grants last
+120 s so the lines can be typed, and the numbers assume hw=0 at the start.
+If a check stops part-way, send `;w15,#HLAG0` from any WCB before leaving
+the droid:
+
+    STEP  SEND                                          EXPECT
+    ----  --------------------------------------------  ---------------------------------------
+    LC1   from WCB 2: ;w15,#HLI                         ver=1.1.0 ... guard=0 hw=0 perm=0
+    LC2   from WCB 2: ;w15,#HLAG2, then ;w15,#HLI       guard=2
+    LC3   from WCB 1: ;w15,#HLU                         refused: #HL:REFUSED #HLU node=1
+    LC4   from WCB 2: ;w15,#HLQDq1,@, then              @V,c1,1; WCB 1's #HLH is refused;
+          ;w15,#HLA1,120,c1,@; from WCB 1: ;w15,#HLH;   WCB 2's line: the fan comes on, the
+          from WCB 2: ;w15,#HLF1,1^;w15,#HLU            lift homes and rises
+    LC5   once up, and at least 10 s after the fan      the fan goes dark and the lift
+          came on, from WCB 1: ;w15,#HLS; from          stops; WCB 2's line is refused
+          WCB 2: ;w15,#HLF1,1^;w15,#HLU
+    LC6   from WCB 2: ;w15,#HLA2,120,c2,@               @V,c2,0 (WCB 1's stop)
+          ;w15,#HLQDq2,@, ;w15,#HLA2,120,c3,@           @V,c3,1
+          from WCB 1: ;w15,#HLF0; from WCB 2:           the fan is already off (LC5's stop
+          ;w15,#HLF1,2                                  cut it); #HLF1,2 is refused
+    LC7   from WCB 2: ;w15,#HLD^;w15,#HLA2,0,c4,@       @V,c4,0; at the bottom,
+          then, at the bottom, ;w15,#HLA2,0,c5,@        @V,c5,1
+    LC8   from WCB 2: ;w15,#HLA2,120,c6,@, then         @V,c6,0; after the reboot hw=2;
+          ;w15,#HLR, ;w15,#HLI, ;w15,#HLA3,120,c7,@;   @V,c7,1; WCB 1's #HLD runs;
+          from WCB 1: ;w15,#HLD; from WCB 2: ;w15,#HLU  WCB 2's #HLU is refused
+    LC8b  with profile 1 stored: from WCB 2:            @V,c8,1; the lift leaves the mesh;
+          ;w15,#HLQDq9,@, ;w15,#HLA4,120,c8,@,          once #HLI answers again, #HLF1,4 is
+          ;w15,#HLZX1; then from a laptop on that       refused and the fan stays off
+          network: curl -X POST
+          http://hololifter.local/api/done; wait for
+          ;w15,#HLI to answer; then from WCB 2:
+          ;w15,#HLF1,4
+    LC9   from WCB 2: ;w15,#HLAG0, then ;w15,#HLI;      guard=0; the panel is closed and
+          then close and unlock the panel               unlocked again
+
+The `@V` answers use the `@` command character. If no `@V` ever arrives,
+send each ask without `,@` and read the variable from the WCB (?VAR,GET)
+instead. On 2026-12-08 every `@V` answer in LC1 to LC9 came in the `@` form,
+0.04 to 0.07 s after the ask.
+
+## 8. Firmware 1.1.0: the counting drift, not yet tried on hardware
+
+On a lift running 1.0.3 at speed 255, up moves counted 25-50 fewer encoder
+counts than down moves over the same distance (docs/SERIAL_COMMANDS.md, "The
+counting drift"). 1.1.0 re-zeroes the position where a homed #HLD (or goto)
+runs onto the lower switch, re-anchors it where a homed #HLU (or goto) runs
+onto the upper switch, allows a twentieth of the travel, or 40 counts plus a
+twentieth of the rise since the position was last set when that is more,
+before calling the lower switch missed, counts a stall below home with the
+switch's pin open as the same fault, and drops homing when #HLX clears that
+error. It has passed the native and Python tests only, and has been compiled
+for the board (release/). On 2026-12-08 the droid steps P11, P12 and P17
+passed on one lift in a droid: over ten cycles each the lift stopped on its
+lower switch between -2 and -5, with no creep. Until each other step below
+has been done, treat its EXPECT column as what the code is meant to do, not
+as a result.
+
+On the bench over USB (status, limits and the console lines). Note the
+numbers each step prints: they measure the drift.
+
+    STEP  WHAT                                          EXPECT
+    ----  --------------------------------------------  ---------------------------------------
+    P1    speed 60, home; note "Travel distance" and    homing ends at the lower soft limit,
+          pos                                           homed=1
+    P2    down; status, limits                          "Lower switch: position <n> re-zeroed"
+                                                        with n near 0; then IDLE, lower=1, pos
+                                                        within a few counts of 0 (the coast)
+    P3    down again on the switch                      no re-zero line; pos unchanged
+    P4    speed 255; up, then down, ten times; status   no ERROR; on the way up "Soft limit
+          after each down                               triggered" or "Upper limit reached",
+                                                        the latter with "Upper switch: position
+                                                        <n> re-anchored to <travel>"; on each
+                                                        down "Lower switch: position <n>
+                                                        re-zeroed" with n within about 50 of 0
+                                                        (note them); pos never drifts away
+    P5    optional, lift out of the droid, hand on      stops in ERROR "Lower switch did not
+          the power: home, then D13 again (jumper the   trigger - check lower switch" just
+          lower switch's signal to GND, down from       below pos -<travel/20> (about -150 on
+          mid-travel)                                   a lift of about 3,000), or, if the end
+                                                        stop comes first, "Lower switch did
+                                                        not trigger (stalled) - check lower
+                                                        switch" (note how far below 0 it
+                                                        stalled); never plain "Motor stalled"
+    P6    then: remove the jumper, clear; status        "Not homed: down runs onto the lower
+                                                        switch ..."; IDLE, homed=0 (after
+                                                        either form of P5's ERROR)
+    P7    down; status                                  the lever is already pressed (P5 ran
+                                                        past it), so the lift does not move:
+                                                        "Lower limit: position zeroed, not
+                                                        homed", pos 0, homed=0. If the switch
+                                                        reads open (limits=0,0), the lift runs
+                                                        at the homing-down speed onto it and
+                                                        zeroes there
+    P8    up; status                                    homes first (up to the upper switch,
+                                                        down to the lower one, to the soft
+                                                        limit), then rises: homed=1
+    P9    B8 again, homed and lowering from             the lift stops (an open switch reads
+          mid-travel: pull the lower switch's wire      pressed); "Lower switch pressed at <n>,
+                                                        over 40 above home: position kept",
+                                                        pos unchanged by it; plug it back in
+    P10   the same while rising from mid-travel,        "Upper switch pressed at <n>, over <t>
+          pulling the upper switch's wire               below <top>: position kept"; plug it
+                                                        back in
+    P14   home; speed 255; then goto <travel - 45>      no ERROR; the gotos stop at their
+          and goto 40 in turn, ten times (a slider      targets until the drift passes the
+          over the whole travel), then down; status     margin, then the rise ends "Upper switch:
+                                                        position <n> re-anchored to <travel>"
+                                                        (note how often); the down ends "Lower
+                                                        switch: position <n> re-zeroed" with n
+                                                        between about -75 and 0
+    P15   home; speed 255; then goto 2000 and goto      no ERROR, no re-anchor (no switch is
+          1000 in turn, twenty times (a slider in       met); the down ends "Lower switch:
+          mid-travel), then down; status                position <n> re-zeroed": n is the drift
+                                                        of the twenty rises, about -200 to -500
+                                                        if the drift is as on the lift (note
+                                                        it); 1.1.0 allows 40 plus a twentieth
+                                                        of the counted rise, about 1,090 here
+    P16   P15's twenty sweeps again, then P9 (pull      "Lower switch pressed at <n>, over 40
+          the lower switch's wire while lowering        above home: position kept", pos still
+          from mid-travel)                              about where the lift stopped: never
+                                                        re-zeroed to 0, however large the
+                                                        allowance has grown; plug it back in
+
+On the droid, through a WCB (the lift's console lines reach the WCB that sent
+the last command as [TERM:15] lines), with anything on the lift's path opened
+and locked open first, as in section 7, and the guard off (;w15,#HLI shows
+guard=0; ;w15,#HLAG0 turns it off). Only P11, P12, P13 and P17 run on the
+droid. The bench steps above (P1 to P10, P14 to P16) never do: P5 jumpers
+the lower switch, and P9, P10 and P16 pull a switch's wire.
+
+    STEP  SEND                                          EXPECT
+    ----  --------------------------------------------  ---------------------------------------
+    P11   ;w15,#HLH, then ;w15,#HLV255, then ;w15,#HLU  homes, then rises and lowers each time
+          and ;w15,#HLD in turn, ten times, with        with no ERROR; every #HLQ after a
+          ;w15,#HLQ after each                          #HLD shows limits=0,1 and pos near 0
+                                                        (the coast past the switch: note it),
+                                                        not falling from one #HLD to the next
+    P12   after a #HLD: ;w15,#HLQDliftdown              ;V,liftdown,1 every time
+    P13   only if an ERROR "Lower switch did not        homed=0 after #HLX; the #HLD runs onto
+          trigger" ever appears: ;w15,#HLX, ;w15,#HLQ,  the switch (limits=0,1); note the
+          ;w15,#HLD, ;w15,#HLQ. Send #HLD first: the    position the ERROR stopped at. Then
+          lift is no longer homed, so a #HLU, #HLH or   ;w15,#HLH with the panel still open:
+          #HLG (even #HLG40) raises it to the upper     homed=1 again
+          switch to home before anything else
+    P17   ;w15,#HLH, ;w15,#HLV255, then ten times       no ERROR; the #HLQ after the #HLD shows
+          ;w15,#HLG2940 and ;w15,#HLG40 in turn (a      limits=0,1 and pos near 0
+          lift-height slider at its ends; 2940 needs a
+          travel of 2,980 or more), then ;w15,#HLD and
+          ;w15,#HLQ
