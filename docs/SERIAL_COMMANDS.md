@@ -118,8 +118,11 @@ go to the HoloFan node; the HoloLifter ignores them.
 
 During a firmware update over the mesh relay (README "Updates over the
 mesh"), the lift refuses U, D, H, G, X, ON, V, M, SAVE, LOAD and CFGRST, and
-#HLZX: the USB console prints the reason ("updating"); on the mesh they are
-silent, as every action is. S, OF, F1, F0, R and the queries still run. The
+#HLZX. No #HL reply is sent (actions never reply), but the lift's console
+prints the reason, e.g. `[ota] refused #HLU: updating (...)`, and that line
+is mirrored as RTERM to the node that sent the command. Any command this
+firmware does not know to be safe is refused too. S, OF, F1, F0, R and the
+queries still run. The
 USB console refuses up, down, home, goto, clear/reset, enable, saveconfig,
 loadconfig, resetconfig, mesh maint, and pos, speed or margin with a value.
 

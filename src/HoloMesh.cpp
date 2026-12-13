@@ -169,10 +169,6 @@ static void maintLoop() {
 
 static void runLift(const lift::LiftCmd& c, uint8_t sender) {
   using lift::Cmd;
-  if (const char* why = relayota::meshRefusal(c.cmd, relayotatask::active())) {
-    Console.printf("[ota] refused #HL command %d: %s (firmware update in progress)\n", (int)c.cmd, why);
-    return;                                         // refused, never queued
-  }
   switch (c.cmd) {
     case Cmd::UP:        motion.moveUp(0); break;
     case Cmd::DOWN:      motion.moveDown(0); break;
@@ -224,7 +220,13 @@ static bool dispatch(uint8_t sender, char* raw) {
   char* line = lift::normalizeLine(raw);
   lift::LiftCmd lc;
   nodecfg::ZCmd zc;
-  if (lift::parseLift(line, lc)) runLift(lc, sender);
+  if (lift::parseLift(line, lc)) {
+    if (const char* why = relayota::meshRefusal(lc.cmd, relayotatask::active())) {
+      Console.printf("[ota] refused %s: %s (firmware update over the mesh in progress)\n", line, why);
+      return true;                                  // refused, never queued
+    }
+    runLift(lc, sender);
+  }
   else if (nodecfg::parseZ(line, zc)) runZ(zc, sender);
   else return false;
   return true;
@@ -306,7 +308,7 @@ bool holoMeshTakeStop() {
 // the lift is idle and on the mesh, with the motor driver off for the whole transfer.
 static void relayOtaService() {
   bool safe = !motion.isMoving() && s_maint.state() == maint::State::MESH;
-  switch (relayotatask::service(safe, [] { motor.maintDisable(); }, [] {
+  switch (relayotatask::service(safe, [] { return motor.maintDisableConfirmed(); }, [] {
     relayota::releaseLift(motion.isMoving(), [] { motion.stop(); }, [] { motor.maintRestore(); });
   })) {
     case relayota::OtaLock::Event::GRANTED:
@@ -314,6 +316,9 @@ static void relayOtaService() {
       break;
     case relayota::OtaLock::Event::REFUSED:
       Console.println(F("[ota] update over the mesh refused: the lift is moving"));
+      break;
+    case relayota::OtaLock::Event::MOTOR_NOT_OFF:
+      Console.println(F("[ota] update over the mesh refused: the motor driver did not confirm it is off"));
       break;
     case relayota::OtaLock::Event::RELEASED:
       Console.println(F("[ota] update over the mesh ended without a new image: lift released"));

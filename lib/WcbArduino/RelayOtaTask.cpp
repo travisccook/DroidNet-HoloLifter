@@ -19,7 +19,9 @@ namespace {
 constexpr uint8_t  CHIP_FAMILY_ESP32 = 0;   // classic ESP32 (the Thing Plus)
 constexpr int      QUEUE_N = 12;
 constexpr uint32_t TICK_MS = 200;           // idle reaper resolution
-constexpr uint32_t ANSWER_MS = 1000;        // the loop answers within a pass (~10 ms); else refuse
+// The loop answers within a pass (~10 ms). No answer in 1 s refuses the BEGIN; the Booster's
+// mesh_ota_send.py does not retry a refused BEGIN, so the owner reruns the send.
+constexpr uint32_t ANSWER_MS = 1000;
 
 // esp_ota_* behind the Flash interface RelayOtaCore.h expects. Writes only the inactive slot.
 // OTA_WITH_SEQUENTIAL_WRITES: each 4 KB sector is erased just before it is written, so no single
@@ -80,6 +82,16 @@ void tap(const uint8_t mac[6], const uint8_t* data, int len) {
   xQueueSend(q, &s, 0);
 }
 
+// A failed add or send shows on USB (at most one line per kind per 5 s), so "no answer from
+// board" on the Booster can be told apart from a full ESP-NOW peer table or a radio fault.
+void logSendError(const char* what, esp_err_t e) {
+  static uint32_t lastMs[2] = {0, 0};
+  uint8_t k = what[0] == 'a' ? 0 : 1;
+  if (lastMs[k] && millis() - lastMs[k] < 5000) return;
+  lastMs[k] = millis() | 1;
+  Serial.printf("[ota] ACK %s failed: %s\n", what, esp_err_to_name(e));
+}
+
 void sendAck(const relayota::CtrlPkt& ack) {
   uint8_t mac[6];
   wcb::nodeMac(s_oct2, s_oct3, ack.targetWCB, mac);
@@ -89,9 +101,16 @@ void sendAck(const relayota::CtrlPkt& ack) {
     peer.channel = 0;
     peer.ifidx = WIFI_IF_STA;
     peer.encrypt = false;
-    esp_now_add_peer(&peer);                 // ESP_ERR_ESPNOW_EXIST from a race with the loop is fine
+    esp_err_t e = esp_now_add_peer(&peer);
+    if (e != ESP_OK && e != ESP_ERR_ESPNOW_EXIST) logSendError("add_peer", e);   // EXIST: a race with the loop
   }
-  esp_now_send(mac, (const uint8_t*)&ack, sizeof ack);
+  esp_err_t e = esp_now_send(mac, (const uint8_t*)&ack, sizeof ack);
+  if (e != ESP_OK) logSendError("send", e);
+}
+
+// The task's stack headroom, for the bench (docs/RELAY_OTA_BENCH.md): printed when a session ends.
+void logStack() {
+  Serial.printf("[ota] relay_ota stack: %u B never used\n", (unsigned)uxTaskGetStackHighWaterMark(nullptr));
 }
 
 // Ask the loop for the lift and wait for its answer. True: the motor is off and the lift is ours.
@@ -140,8 +159,10 @@ void handle(const Slot& s) {
     Serial.printf("[ota] %u B received\n", (unsigned)lastPrint);
   } else if (type == relayota::PT_END) {
     Serial.printf("[ota] END: %s\n", r.reboot ? "verified, rebooting into the new image" : "refused");
+    logStack();
   } else if (wasActive && !s_session->active()) {
     Serial.println(F("[ota] session ended"));
+    logStack();
   }
   if (r.reboot) {
     for (int i = 0; i < 3; i++) { vTaskDelay(pdMS_TO_TICKS(80)); sendAck(r.ack); }   // one lost ACK must not read as a failure
@@ -156,7 +177,7 @@ void taskMain(void*) {
     if (xQueueReceive(s_queue, &s, pdMS_TO_TICKS(TICK_MS)) == pdTRUE) handle(s);
     bool was = s_session->active();
     s_session->tick(millis());
-    if (was && !s_session->active()) Serial.println(F("[ota] no frame for 30 s: session reaped"));
+    if (was && !s_session->active()) { Serial.println(F("[ota] no frame for 30 s: session reaped")); logStack(); }
     releaseIfIdle();
   }
 }
@@ -181,7 +202,7 @@ bool start(const nodecfg::NodeConfig& cfg) {
 
 bool active() { return s_lock.locked(); }
 
-relayota::OtaLock::Event service(bool safe, void (*motorOff)(), void (*motorRestore)()) {
+relayota::OtaLock::Event service(bool safe, bool (*motorOff)(), void (*motorRestore)()) {
   return s_lock.service(safe, motorOff, motorRestore);
 }
 

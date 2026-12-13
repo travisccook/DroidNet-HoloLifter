@@ -11,7 +11,8 @@ anything. esp32thing_plus goes to release/ (committed: the image holds no creden
 password lives in NVS) with the whole-flash factory image beside it; the rollback-test image goes
 to release/rollbacktest/ (git-ignored, bench only).
 
-It refuses an image that lacks the marker, or the version this commit stamps into it.
+It refuses an image that lacks the marker or the exact version this commit stamps into it, and a
+tree with uncommitted changes outside release/ (unless --allow-dirty, for bench images only).
 Copyright (c) 2026 Travis Cook. SPDX-License-Identifier: MIT
 """
 import argparse
@@ -60,6 +61,14 @@ def check_version_in_image(image, version):
     if version.encode() + b"\0" not in image:
         raise ValueError(f"the image does not contain version {version}: it is a stale build "
                          "or was built from another commit. Rebuild it, then run this again.")
+
+
+def check_clean(commit, allow_dirty):
+    """A release names one commit. An image built from an uncommitted tree is refused unless
+    allow_dirty (--allow-dirty: bench images only, never committed)."""
+    if commit.endswith("-dirty") and not allow_dirty:
+        raise ValueError("the tree has uncommitted changes outside release/: commit them, rebuild, "
+                         "then run this again (or pass --allow-dirty for a bench-only image)")
 
 
 def suffix(env):
@@ -148,7 +157,10 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--env", default=DEFAULT_ENV, choices=OTA_ENVS,
                     help="PlatformIO env whose image to package (default %(default)s)")
-    env = ap.parse_args().env
+    ap.add_argument("--allow-dirty", action="store_true",
+                    help="package an image built from an uncommitted tree (bench only; never commit it)")
+    args = ap.parse_args()
+    env = args.env
     src = build_bin_path(env)
     if not os.path.isfile(src):
         sys.exit(f"no build at {src}: run `pio run -e {env}` first")
@@ -160,6 +172,7 @@ def main():
     if is_dirty(_git(*STATUS_ARGS)):
         commit += "-dirty"
     try:
+        check_clean(commit, args.allow_dirty)
         version = full_version(base, commit)
         check_version_in_image(image, version)
         check_marker_in_image(image)
@@ -178,7 +191,7 @@ def main():
         f.write("\n")
     print(os.path.join(out, "manifest.json"))
     if commit.endswith("-dirty"):
-        print("WARNING: built from an uncommitted tree; do not commit this release.")
+        print("WARNING: --allow-dirty: built from an uncommitted tree; never commit this release.")
 
 
 if __name__ == "__main__":

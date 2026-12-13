@@ -77,6 +77,14 @@ public:
     void maintRestore();
 
     /**
+     * maintDisable(), then read the driver-enable register back (I2C can
+     * lose a write) and retry up to 3 times. True if the driver reads back
+     * as disabled, or no driver was found at begin() (nothing to drive).
+     * Used before a firmware update over the mesh relay may start.
+     */
+    bool maintDisableConfirmed();
+
+    /**
      * Whether begin() found the driver
      */
     bool isInitialized() const;

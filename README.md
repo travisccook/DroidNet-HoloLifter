@@ -215,7 +215,8 @@ relay-OTA build over Wi-Fi, below.) On the SignalBooster:
     python3 tools/mesh_ota_send.py --wcb <port> --target 15 release/manifest.json
 
 (--target is the lift's WCB number, 15 by default.) The lift must be standing
-still: an update that starts while it moves is refused. During the update the
+still: an update that starts while it moves is refused, and the sender does
+not retry it. That attempt ends; run it again once the lift is idle. During the update the
 motor driver is off and commands that would move the lift, turn the driver on
 or change its settings are refused ("updating"); #HLS, queries and the
 holofan relay still work. The lift keeps its old firmware until the whole

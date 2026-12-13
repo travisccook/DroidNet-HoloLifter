@@ -193,6 +193,19 @@ void MotorControl::maintDisable() {
     DEBUG_PRINTLN(F("Motor driver disabled (maintenance)"));
 }
 
+bool MotorControl::maintDisableConfirmed() {
+    if (!initialized) {
+        return true;
+    }
+    for (int i = 0; i < 3; i++) {
+        maintDisable();
+        if (motorDriver.readRegister(SCMD_DRIVER_ENABLE) == 0x00) {
+            return true;
+        }
+    }
+    return false;
+}
+
 void MotorControl::maintRestore() {
     if (!initialized || !wantEnabled) {
         return;

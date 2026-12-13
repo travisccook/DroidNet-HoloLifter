@@ -398,8 +398,8 @@ void test_refused_begin_leaves_live_session() {
 }
 
 struct Motor { int off = 0, restore = 0; };
-static OtaLock::Event serviceWith(OtaLock& l, bool safe, Motor& m) {
-  return l.service(safe, [&] { m.off++; }, [&] { m.restore++; });
+static OtaLock::Event serviceWith(OtaLock& l, bool safe, Motor& m, bool offConfirmed = true) {
+  return l.service(safe, [&] { m.off++; return offConfirmed; }, [&] { m.restore++; });
 }
 
 // Loop side: a BEGIN asked while the lift is idle disables the motor, then grants.
@@ -472,6 +472,33 @@ void test_lock_busy_while_releasing() {
 }
 
 // Handing the lift back: any motion is stopped before the motor driver comes back on.
+// The motor driver did not confirm it is off (a lost I2C write): no grant, and the driver goes
+// back to what the user last asked for.
+void test_lock_refuses_when_motor_off_unconfirmed() {
+  OtaLock l; Motor m;
+  l.ask();
+  TEST_ASSERT_EQUAL((int)OtaLock::Event::MOTOR_NOT_OFF, (int)serviceWith(l, true, m, false));
+  TEST_ASSERT_EQUAL(1, m.off);
+  TEST_ASSERT_EQUAL(1, m.restore);
+  TEST_ASSERT_EQUAL((int)OtaLock::Answer::REFUSED, (int)l.answer());
+  TEST_ASSERT_FALSE(l.locked());
+}
+
+// A BEGIN the session would refuse anyway (wrong chip family, size 0 or too big) does not ask
+// the loop for the lift, so the driver is never turned off for it.
+void test_wants_begin_false_for_a_begin_that_would_fail() {
+  MAKE;
+  CtrlPkt fam = ctrl(PT_BEGIN, 15, 3, OTHER_FAMILY, 7, 1000);
+  TEST_ASSERT_FALSE(s.wantsBegin((const uint8_t*)&fam, sizeof fam));
+  CtrlPkt zero = ctrl(PT_BEGIN, 15, 3, FAMILY, 7, 0);
+  TEST_ASSERT_FALSE(s.wantsBegin((const uint8_t*)&zero, sizeof zero));
+  CtrlPkt big = ctrl(PT_BEGIN, 15, 3, FAMILY, 7, f.slot + 1);
+  TEST_ASSERT_FALSE(s.wantsBegin((const uint8_t*)&big, sizeof big));
+  // ...and is still answered ERR without touching the flash.
+  Reply r = feed(s, fam);
+  TEST_ASSERT_TRUE(r.send && r.ack.status == ST_ERR && f.beginCalls == 0);
+}
+
 void test_release_lift_stops_motion_first() {
   int order = 0, stopAt = 0, restoreAt = 0;
   releaseLift(true, [&] { stopAt = ++order; }, [&] { restoreAt = ++order; });
@@ -537,5 +564,7 @@ int main(int, char**) {
   RUN_TEST(test_lock_busy_while_releasing);
   RUN_TEST(test_lock_answer_waits_while_pending);
   RUN_TEST(test_release_lift_stops_motion_first);
+  RUN_TEST(test_lock_refuses_when_motor_off_unconfirmed);
+  RUN_TEST(test_wants_begin_false_for_a_begin_that_would_fail);
   return UNITY_END();
 }

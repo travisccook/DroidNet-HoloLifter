@@ -63,6 +63,20 @@ class Dirty(unittest.TestCase):
             self.assertIn(":(exclude)release", f.read())
 
 
+class Clean(unittest.TestCase):
+    # A release names one commit: an image built from an uncommitted tree is refused unless
+    # the caller says --allow-dirty (bench images only).
+    def test_dirty_refused(self):
+        with self.assertRaises(ValueError):
+            release.check_clean("abc1234-dirty", allow_dirty=False)
+
+    def test_dirty_allowed_when_asked(self):
+        release.check_clean("abc1234-dirty", allow_dirty=True)
+
+    def test_clean_passes(self):
+        release.check_clean("abc1234", allow_dirty=False)
+
+
 class Image(unittest.TestCase):
     def test_marker_matches_the_firmware(self):
         with open(os.path.join(ROOT, "lib", "RelayOta", "RelayOtaCore.h")) as f:

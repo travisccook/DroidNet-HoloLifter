@@ -6,8 +6,9 @@
 // When the session ends without a reboot, the OTA task releases, and the loop restores the motor.
 // Lift commands are refused while locked(): from the ask until the loop has restored the motor.
 //
-//   FREE --ask--> PENDING --service(safe)--> HELD --release--> RELEASING --service--> FREE
-//                    |  \--service(!safe)--> REFUSED --answer--> FREE
+//   FREE --ask--> PENDING --service(safe, driver confirmed off)--> HELD --release--> RELEASING
+//                    |  \--service(!safe, or driver not confirmed off)--> REFUSED --answer--> FREE
+//   RELEASING --service--> FREE
 //                    \--withdraw (no answer in time)--> FREE
 //
 // Pure C++ (std::atomic, lock-free on the ESP32); host-tested in test/test_relay_ota.
@@ -22,7 +23,7 @@ class OtaLock {
  public:
   enum class Ask : uint8_t { ASKED, HELD, BUSY };
   enum class Answer : uint8_t { WAITING, GRANTED, REFUSED };
-  enum class Event : uint8_t { NONE, GRANTED, REFUSED, RELEASED };
+  enum class Event : uint8_t { NONE, GRANTED, REFUSED, MOTOR_NOT_OFF, RELEASED };
 
   // ---- OTA task ----
 
@@ -62,6 +63,7 @@ class OtaLock {
   // ---- loop task ----
 
   // Call every pass. `safe`: the lift is not moving and the node is on the mesh.
+  // motorOff() turns the driver off and returns true only if the driver confirms it is off.
   template <class Off, class Restore>
   Event service(bool safe, Off motorOff, Restore motorRestore) {
     uint8_t s = state_.load();
@@ -69,7 +71,10 @@ class OtaLock {
       if (!safe) {
         return state_.compare_exchange_strong(s, REFUSED) ? Event::REFUSED : Event::NONE;
       }
-      motorOff();                                        // before the grant: the flash work waits for it
+      if (!motorOff()) {                                 // before the grant: the flash work waits for it
+        motorRestore();                                  // back to what the user last asked for
+        return state_.compare_exchange_strong(s, REFUSED) ? Event::MOTOR_NOT_OFF : Event::NONE;
+      }
       if (state_.compare_exchange_strong(s, HELD)) return Event::GRANTED;
       motorRestore();                                    // the task withdrew meanwhile
       return Event::NONE;

@@ -115,8 +115,9 @@ class Session {
   bool     active()  const { return _active; }
   uint32_t written() const { return _active ? _written : 0; }
 
-  // Restart the idle window now. The glue calls it after a BEGIN returns, because the slot erase inside
-  // begin() blocks for seconds and must not come out of the first 30 s. No-op without a session.
+  // Restart the idle window now. The glue calls it after a BEGIN returns, so time spent in begin()
+  // (an up-front slot erase can block for seconds; HoloLifter's sequential-write adapter does not)
+  // never comes out of the first 30 s. No-op without a session.
   void touch(uint32_t nowMs) { if (_active) _lastMs = nowMs; }
 
   // Idle reaper: a session with no in-session frame for SESSION_TIMEOUT_MS is aborted.
@@ -124,13 +125,15 @@ class Session {
     if (_active && (uint32_t)(nowMs - _lastMs) > SESSION_TIMEOUT_MS) teardown();
   }
 
-  // True for a BEGIN this session would act on (ours: right length, type, password and target).
-  // The glue asks the loop for the lift only for these, before it calls onPacket().
+  // True for a BEGIN this session would start a transfer for: ours (length, type, password,
+  // target), for this chip family, and a size that fits the slot. The glue asks the loop for the
+  // lift only for these, before it calls onPacket(); any other BEGIN is refused without it.
   bool wantsBegin(const uint8_t* raw, uint16_t len) const {
     if (!raw || len != sizeof(CtrlPkt)) return false;
     CtrlPkt p; memcpy(&p, raw, sizeof p);
     p.structPassword[sizeof p.structPassword - 1] = '\0';
-    return p.packetType == PT_BEGIN && auth(p.structPassword, p.targetWCB);
+    if (p.packetType != PT_BEGIN || !auth(p.structPassword, p.targetWCB)) return false;
+    return p.chipFamily == _family && p.imageSize != 0 && p.imageSize <= _flash.slotSize();
   }
 
   // mayBegin = false (HoloLifter: the lift is moving, or the loop did not answer): a BEGIN is

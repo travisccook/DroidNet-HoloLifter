@@ -40,8 +40,18 @@ While the transfer runs, also check:
 - `#HLS` and USB `stop` are accepted.
 - Limits still read: press a limit switch by hand and see USB `limits` change.
 - Build once with `-DHOLOFAN_LOOP_TIMING` in build_flags and watch
-  `[timing] loop max_us` during the transfer. The flash erases stall both
-  cores; each should stay around one 4 KB sector erase (tens of ms). Note the worst value.
+  `[timing] loop max_us` during the transfer. On a classic ESP32 each sector
+  erase or page write pauses both cores: limits are not polled and a #HLS waits
+  during it. Each pause should stay around one 4 KB sector erase (about 45 ms
+  typical; the W25Q128 datasheet allows up to about 400 ms). Note the worst value.
+- After END, the console prints `[ota] relay_ota stack: <n> B never used`.
+  Note n; under about 1024 B, raise the task's stack (6144 B, RelayOtaTask.cpp).
+- No `[ota] ACK add_peer failed` or `[ota] ACK send failed` line. One of those
+  means the sender's "no answer from board" was a radio-side fault on the lift.
+- No `[ota] update over the mesh refused: the motor driver did not confirm it is off`.
+  It would mean the read-back of the driver-enable register (SCMD 0x70) does not
+  read 0 after a disable. If it appears every time, the read-back itself is
+  wrong on this driver: report it, do not work around it.
 
 ## 2. Refused while moving
 
@@ -50,8 +60,12 @@ Start `#HLU` (or USB `up`), then send the update while the lift moves.
 Expected:
 
 - `[ota] update over the mesh refused: the lift is moving`.
-- The sender fails at BEGIN (exit 1).
+- The sender fails at BEGIN (exit 1). mesh_ota_send.py does not retry a refused
+  BEGIN: that attempt is over. It retries only a BEGIN with no answer. Its error
+  text ("the board refused to start: wrong chip, an image too big for its slot,
+  or it is busy ...") does not name "lift moving"; the lift's console says which it was.
 - The lift finishes its move, and the firmware is unchanged.
+- Send again once the lift is idle: it goes through (step 1).
 
 ## 3. Abandoned transfer reaped
 
@@ -94,6 +108,13 @@ Two cases, and neither may flash anything:
   relay OTA: edit a copy of its manifest to drop `image_marker`. Expected: the
   transfer runs to the end, then `[ota] END: refused`, `[ota] aborted (current app intact)`
   and `... lift released`. The firmware is unchanged.
+
+## 6. Settled off the bench
+
+The bootloader's rollback support (CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y,
+CONFIG_APP_ROLLBACK_ENABLE=y) is on in the pioarduino 55.03.312-1 framework's
+sdkconfig (framework-arduinoespressif32-libs/esp32/sdkconfig). Step 4 still
+proves it on the board.
 
 ## After the bench
 
