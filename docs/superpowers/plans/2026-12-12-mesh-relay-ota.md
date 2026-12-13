@@ -91,9 +91,9 @@
 - [ ] Bench checklist (`docs/RELAY_OTA_BENCH.md`), sent with `tools/mesh_ota_send.py --wcb <port> --target <lift's WCB number> release/manifest.json`. Steps: normal update; refused while moving; abandoned transfer reaped; rollback with the rollbacktest image sent over the relay; wrong-board image refused.
 - [ ] Commit.
 
-## Decisions for the owner before Task 4
+## Decisions
 
-- **Wi-Fi maintenance mode** (`MaintServer`, `MaintFsm`, `#HLZX`). Recommendation: keep it as a fallback until relay OTA has passed the bench on the lift, then retire it in the next release. It serves only OTA (`/api/info`, `/api/ota`, `/api/done`), so retiring it also removes the Wi-Fi profiles from the lift.
+- **Wi-Fi maintenance mode** (`MaintServer`, `MaintFsm`, `#HLZX`). **Decided 2026-12-12: keep it** as a fallback until relay OTA has passed the bench on the lift, then retire it in the next release. This plan doesn't remove or change it. It serves only OTA (`/api/info`, `/api/ota`, `/api/done`), so retiring it later also removes the Wi-Fi profiles from the lift.
 - **The Booster's `tools/holofan_rollout.py`** updates the lift through maintenance mode. Its lift step should move to `mesh_ota_send.py`. That file belongs to the Booster's HoloFan work, so coordinate with that session rather than editing it here.
 
 ## Not in this plan
