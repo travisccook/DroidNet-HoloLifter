@@ -1,18 +1,35 @@
 # HoloLifter firmware release
 
-Version 1.0.2, built from commit b9751c5 with pio run (pioarduino 55.03.312-1, Arduino-ESP32 3.3.12).
-Not yet run on hardware (manifest.json: tested_on_hardware false).
+Version 1.0.2-b63e26d, built from commit b63e26d with pio run (pioarduino 55.03.312-1, Arduino-ESP32 3.3.12).
+The first build with updates over the mesh relay. Not yet run on hardware
+(manifest.json: tested_on_hardware false); docs/RELAY_OTA_BENCH.md is the
+bench checklist.
 
-    manifest.json    version, commit, and each file's name, size and SHA-256
-    hololifter.bin   the application image: the one to send over Wi-Fi
-    hololifter.factory.bin whole flash image for offset 0x0 over USB (bootloader, partitions, app)
+    manifest.json            version, commit, chip family, image marker, and each file's
+                             name, size and SHA-256 (the shared DroidNet relay format)
+    hololifter.bin           the application image: the one to send over the mesh or Wi-Fi
+    hololifter.factory.bin   whole flash image for offset 0x0 over USB (bootloader, partitions, app)
 
-manifest.json is the file for a program to read: it names the OTA image
-(files.ota.file) and gives its size and SHA-256 to check before sending.
+manifest.json is the file for a program to read. DroidNetSignalBooster
+tools/mesh_ota_send.py checks it before it sends anything: ota.method
+"wcb-relay", chip_family 0 (classic ESP32), the image marker
+DROIDNET-IMAGE:HoloLifter:thingplus, size and SHA-256. Its confirm asks the
+lift for #HLI afterwards and expects the manifest's version.
 
-## Updating over Wi-Fi
+The images hold no credential: the mesh password and the Wi-Fi profiles live
+in the lift's NVS, set over USB or the mesh.
 
-Keep a WCB switched on and in range while you update: the new image must receive a mesh frame within 30 s of booting, or the node rolls back to the previous image.
+## Updating over the mesh
+
+Keep a WCB switched on and in range, and the lift standing still. On the
+SignalBooster, with release/ copied there:
+
+    python3 tools/mesh_ota_send.py --wcb <port> --target 15 release/manifest.json
+
+The lift has to run a relay-OTA build already (this one or later). An older
+lift gets this build once over Wi-Fi, below.
+
+## Updating over Wi-Fi (fallback)
 
 Put the node in maintenance mode, then:
 
@@ -23,8 +40,18 @@ docs/MAINTENANCE_API.md has the whole procedure and the rollback rule.
 
 ## Making a release
 
-Build on a clean checkout, copy the images here under the same names,
-and update manifest.json (version, commit, sizes, SHA-256) in the same
-commit. The binaries hold the build machine's paths as text, so build in a
-directory whose path says nothing private, and run
-`python3 tools/check_private.py` before committing.
+On a clean checkout, in a directory whose path says nothing private (the
+binaries hold the build machine's paths as text):
+
+    pio run
+    python3 tools/make_release.py
+    python3 tools/check_private.py
+
+make_release.py refuses an image that lacks the marker, or the version
+(HOLOLIFTER_VERSION_BASE "-" commit) of the commit it runs on. Commit the three
+files and this README together. The bench rollback image:
+
+    pio run -e esp32thing_plus_rollbacktest
+    python3 tools/make_release.py --env esp32thing_plus_rollbacktest
+
+writes release/rollbacktest/, which git ignores.
