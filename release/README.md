@@ -71,8 +71,9 @@ image (env esp32thing_plus_rollbacktest).
           build back to this image                arrived as RTERM; the sender exited 0,
                                                   its confirm saw the new version, and
                                                   #HLI showed the other slot
-    1     loop stall during a transfer (the       626 one-second readings: median 42 ms,
-          timing build receiving this image)      95th percentile 47 ms, worst 49 ms;
+    1     loop stall during a transfer (the       313 one-second readings, 308 of them
+          timing build receiving this image)      during the transfer: median 42 ms,
+                                                  95th percentile 47 ms, worst 49 ms;
                                                   12 ms with the lift idle
     1     relay_ota stack                         3724 to 3824 B never used in every
                                                   session (of 6144 B): no change needed
@@ -86,13 +87,16 @@ image (env esp32thing_plus_rollbacktest).
                                                   USB cable in the droid. Host-tested only
     1     the lines printed after the reboot      not seen (USB only, no cable); #HLI's
           ("new image ... marked valid")          version and slot were the evidence
-    2     update sent while the lift moves        passed: BEGIN 120 ms after a #HLD, the
-                                                  lift answered "update over the mesh
-                                                  refused: the lift is moving", the
-                                                  sender exited 1, and the lift finished
-                                                  lowering onto its lower switch. Sent
-                                                  again with the lift idle: passed as in
-                                                  step 1
+    2     update sent while the lift moves        passed: BEGIN, sent 120 ms after a
+                                                  #HLD, was refused ("the board refused
+                                                  to start"), the sender exited 1, and
+                                                  the lift finished lowering onto its
+                                                  lower switch. The bench notes give the
+                                                  lift's reason as "update over the mesh
+                                                  refused: the lift is moving"; that lift
+                                                  line was not kept in the saved logs.
+                                                  Sent again with the lift idle: passed
+                                                  as in step 1
     3     transfer abandoned (sender stopped by   passed: 30 s after the last frame,
           SIGTERM at about 20 %, no ABORT)        "lift released", "aborted (current app
                                                   intact)" and "session reaped"; the

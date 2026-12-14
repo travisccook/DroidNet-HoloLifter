@@ -6,8 +6,9 @@ Record the result of each step in the release notes; a step not run stays
 
 Status: 1.1.0-524e79c passed steps 0 to 6 on one lift in a droid on
 2026-12-14; release/README.md, "Bench results", has each step's result. Not
-run there, so still untested: step 1's limit-switch press (needs hands), and
-#HLU / #HLS and the USB console during a transfer (host-tested only); step
+run there, so still untested: step 1's limit-switch press (needs hands);
+#HLU / #HLS and the USB console during a transfer (host-tested only); the USB
+lines after the reboot (#HLI's version and slot stood in for them); and step
 5's ESP32-S3 case on the board (the sender's refusal was checked offline).
 Wi-Fi maintenance mode stays as the fallback until a later release retires it.
 

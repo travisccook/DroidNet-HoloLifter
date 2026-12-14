@@ -257,7 +257,8 @@ go to the HoloFan node; the HoloLifter ignores them.
 
 ### The counting drift (1.1.0)
 
-New in 1.1.0, and not yet tried on a lift (docs/TESTING_PLAN.md, section 8).
+New in 1.1.0. On 2026-12-08 the droid steps P11, P12 and P17 passed on one
+lift; the bench steps have not been run (docs/TESTING_PLAN.md, section 8).
 
 On a lift running 1.0.3 at speed 255, up moves counted 25-50 fewer encoder
 counts than down moves over the same distance, so the position read at the
@@ -320,7 +321,8 @@ console, below).
 
 ### Permission to rise (the guard, 1.1.0)
 
-New in 1.1.0, and not yet tried on a lift (docs/TESTING_PLAN.md, section 7).
+New in 1.1.0. On 2026-12-08 the mesh steps passed on one lift; the USB
+steps have not been run (docs/TESTING_PLAN.md, section 7).
 The 1.0.3 note stands as it was: the `;V` form of #HLQD has answered a WCB
 on one lift; the `@` form has not been tried.
 

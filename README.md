@@ -88,13 +88,14 @@ tried with a WCB (docs/TESTING_PLAN.md, section 6). Since then the `;V` form
 of #HLQD has answered a WCB on one lift; the `@` form has not been tried.
 
 Firmware 1.1.0 adds the lift guard (below), which is off by default. It has
-been compiled for the board (release/, with the counting-drift changes
-below; release/manifest.json names the commit it was built from) and has
-passed the unit tests, but it has not yet run on the lift or been tried
-with a WCB (docs/TESTING_PLAN.md, section 7). Coming from 1.0.2 with the guard off, you get 1.0.3's #HLQD and
-homed #HLD, plus two fixes: #HLQD answers 1 for a lift lowering onto its
-lower switch, and a mesh #HLD while the lift is already lowering is not run
-again. #HLI and #HL? answer with longer lines.
+passed the unit tests and was built for the board with the counting-drift
+changes below (release/ at tag v1.1.0). On 2026-12-08 its mesh steps passed
+on one lift in a droid, through a WCB; its USB steps have not been run
+(docs/TESTING_PLAN.md, section 7). release/ now holds 1.1.0-524e79c: 1.1.0
+with updates over the mesh relay (below). Coming from 1.0.2 with the guard
+off, you get 1.0.3's #HLQD and homed #HLD, plus two fixes: #HLQD answers 1
+for a lift lowering onto its lower switch, and a mesh #HLD while the lift is
+already lowering is not run again. #HLI and #HL? answer with longer lines.
 
 1.1.0 also deals with a counting drift seen on a lift running 1.0.3: up
 moves counted fewer encoder counts than down moves, so the position read at
@@ -108,7 +109,9 @@ kept), a homed #HLU or goto that runs onto the upper switch
 re-anchors it, the check allows a twentieth of the travel (more after long
 runs of gotos that met neither switch), a stall below home with the switch
 open counts as the missed switch, and #HLX after "Lower switch did not
-trigger" drops homing so the next #HLD can land. Not yet tried on the lift
+trigger" drops homing so the next #HLD can land. On 2026-12-08 the droid
+steps P11, P12 and P17 passed on one lift: over ten cycles each it stopped on
+its lower switch, with no creep. The bench steps have not been run
 (docs/TESTING_PLAN.md, section 8; docs/SERIAL_COMMANDS.md, "The counting
 drift").
 
@@ -309,8 +312,11 @@ Checked on one lift in a droid on 2026-12-14 (docs/RELAY_OTA_BENCH.md steps 0
 to 6; each step's result is in release/README.md, "Bench results"): normal
 updates, the refusal while the lift moves, an abandoned transfer, a rollback
 and an image without the HoloLifter marker. Not tried on a lift: pressing a
-limit switch during a transfer, and #HLU refused and #HLS accepted during one
-(host-tested only). Wi-Fi maintenance mode stays as the fallback until a later
+limit switch during a transfer; #HLU refused, #HLS accepted and the USB
+console during one (host-tested only); the USB lines after the reboot (#HLI's
+version and slot stood in for them); and step 5's ESP32-S3 image on the board
+(the sender's refusal was checked offline, the board's chip-family check is
+host-tested only). Wi-Fi maintenance mode stays as the fallback until a later
 release retires it.
 
 ## Updates over Wi-Fi (fallback)

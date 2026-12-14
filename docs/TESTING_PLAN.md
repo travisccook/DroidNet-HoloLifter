@@ -319,7 +319,7 @@ send each ask without `,@` and read the variable from the WCB (?VAR,GET)
 instead. On 2026-12-08 every `@V` answer in LC1 to LC9 came in the `@` form,
 0.04 to 0.07 s after the ask.
 
-## 8. Firmware 1.1.0: the counting drift, not yet tried on hardware
+## 8. Firmware 1.1.0: the counting drift
 
 On a lift running 1.0.3 at speed 255, up moves counted 25-50 fewer encoder
 counts than down moves over the same distance (docs/SERIAL_COMMANDS.md, "The
@@ -329,12 +329,13 @@ onto the upper switch, allows a twentieth of the travel, or 40 counts plus a
 twentieth of the rise since the position was last set when that is more,
 before calling the lower switch missed, counts a stall below home with the
 switch's pin open as the same fault, and drops homing when #HLX clears that
-error. It has passed the native and Python tests only, and has been compiled
-for the board (release/). On 2026-12-08 the droid steps P11, P12 and P17
-passed on one lift in a droid: over ten cycles each the lift stopped on its
-lower switch between -2 and -5, with no creep. Until each other step below
-has been done, treat its EXPECT column as what the code is meant to do, not
-as a result.
+error. It has passed the native and Python tests, and was compiled for the
+board as the 1.1.0 release (release/ at tag v1.1.0; release/ now holds
+1.1.0-524e79c, which keeps these changes). On 2026-12-08 the droid steps
+P11, P12 and P17 passed on one lift in a droid: over ten cycles each the lift
+stopped on its lower switch between -2 and -5, with no creep. Until each
+other step below has been done, treat its EXPECT column as what the code is
+meant to do, not as a result.
 
 On the bench over USB (status, limits and the console lines). Note the
 numbers each step prints: they measure the drift.
