@@ -4,8 +4,9 @@ Shared by DroidNet-HoloLifter and DroidNet-HoloFan; the fan-only parts (clips,
 uploads) apply to the fan. Both nodes implement it. It is the HoloFan's only
 way to update after its one wired flash. The HoloLifter also takes updates over
 the WCB mesh relay (README "Updates over the mesh", docs/RELAY_OTA_BENCH.md);
-on the lift this maintenance mode stays as the fallback until relay OTA has
-passed the bench, and is refused while a relay update holds the lift.
+relay OTA passed the bench on one lift on 2026-12-14 (release/README.md). On
+the lift this maintenance mode stays as the fallback until a later release
+retires it, and is refused while a relay update holds the lift.
 
 This copy intentionally differs from DroidNet-HoloFan's: the paragraph above
 is the HoloLifter's, added with relay OTA (2026-12-12). A relay update holds

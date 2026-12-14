@@ -1,25 +1,42 @@
 {
   "node": "HoloLifter",
-  "version": "1.1.0",
-  "built_from_commit": "6196856",
+  "version": "1.1.0-524e79c",
+  "built_from_commit": "524e79c",
+  "env": "esp32thing_plus",
+  "board": "esp32thing_plus",
+  "chip_family": 0,
+  "image_marker": "DROIDNET-IMAGE:HoloLifter:thingplus",
   "toolchain": "pio run (pioarduino 55.03.312-1, Arduino-ESP32 3.3.12)",
   "tested_on_hardware": true,
-  "ota_requires": "a WCB switched on and in range (the new image must receive a mesh frame within 30 s of booting, or it rolls back)",
+  "ota_requires": "a WCB switched on and in range (the new image must hear the mesh within 30 s of booting, or it rolls back), and the lift standing still",
   "ota": {
-    "method": "POST",
-    "path": "/api/ota",
-    "content_type": "application/octet-stream"
+    "method": "wcb-relay",
+    "packet_types": {
+      "begin": 20,
+      "data": 21,
+      "ack": 22,
+      "end": 23,
+      "abort": 24
+    },
+    "data_payload": 192
   },
   "files": {
     "ota": {
       "file": "hololifter.bin",
-      "size": 1103344,
-      "sha256": "558ae89c8c14c52318ca8f616861c4ab6566fcd38ab8a24a51284f462dd52222"
+      "size": 1112960,
+      "sha256": "98c658262b3854e1802be47c9be8afa481fbef8fb6f4d7bb39bf781147f89d53"
     },
     "factory": {
       "file": "hololifter.factory.bin",
-      "size": 1168880,
-      "sha256": "63df3cc963f930604a911c71281b6cf02f1b7f795760b46cde463148a7abe24c"
+      "size": 1178496,
+      "sha256": "c6815f5c982c487a2a2d735d6268597399bbb382f4adf48ce7117688b0b475c4"
     }
+  },
+  "confirm": {
+    "ask": ";w{target},#HLI",
+    "expect": "ver={version}(?:\\s|$)",
+    "after_s": 45,
+    "tries": 4,
+    "every_s": 10
   }
 }

@@ -73,7 +73,8 @@ project. Product names belong to their owners.
 
 One lift, in one droid, since October 2026: motion, homing, limit switches,
 the fan relay, the mesh node, and over-the-air updates with automatic
-rollback. Nothing else has been tested. If you build one, you are the second.
+rollback (over Wi-Fi, and since 2026-12-14 over the mesh relay: release/README.md,
+"Bench results"). Nothing else has been tested. If you build one, you are the second.
 
 Firmware 1.0.2 has only been tested on a computer (the unit tests): it has
 not yet been compiled for the board or run on the lift. What it changes, and
@@ -293,9 +294,7 @@ relay-OTA build over Wi-Fi, below.) On the SignalBooster:
 
     python3 tools/mesh_ota_send.py --wcb <port> --target 15 release/manifest.json
 
-(Until the relay passes the bench, release/ holds the lift-checked 1.1.0 image
-and its Wi-Fi manifest, which mesh_ota_send.py refuses. For the bench, build a
-relay release locally with tools/make_release.py and send that manifest.)
+release/ holds 1.1.0-524e79c, the first relay release (release/README.md).
 
 (--target is the lift's WCB number, 15 by default.) The lift must be standing
 still: an update that starts while it moves is refused, and the sender does
@@ -306,8 +305,13 @@ holofan relay still work. The lift keeps its old firmware until the whole
 image has arrived and verified; an image for another board is refused. The
 same 30 s rollback rule as below applies, so keep a WCB in range.
 
-Not yet run on hardware: docs/RELAY_OTA_BENCH.md is the bench checklist.
-Until it passes, Wi-Fi maintenance mode stays as the fallback.
+Checked on one lift in a droid on 2026-12-14 (docs/RELAY_OTA_BENCH.md steps 0
+to 6; each step's result is in release/README.md, "Bench results"): normal
+updates, the refusal while the lift moves, an abandoned transfer, a rollback
+and an image without the HoloLifter marker. Not tried on a lift: pressing a
+limit switch during a transfer, and #HLU refused and #HLS accepted during one
+(host-tested only). Wi-Fi maintenance mode stays as the fallback until a later
+release retires it.
 
 ## Updates over Wi-Fi (fallback)
 

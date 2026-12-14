@@ -1,8 +1,15 @@
 # Relay OTA bench checklist (HoloLifter)
 
-Updates over the WCB mesh relay are host-tested only. Run every step below on
-the bench before Wi-Fi maintenance mode is retired. Record the result of each
-step in the release notes; a step not run stays "untested".
+Run every step below on the bench before Wi-Fi maintenance mode is retired.
+Record the result of each step in the release notes; a step not run stays
+"untested".
+
+Status: 1.1.0-524e79c passed steps 0 to 6 on one lift in a droid on
+2026-12-14; release/README.md, "Bench results", has each step's result. Not
+run there, so still untested: step 1's limit-switch press (needs hands), and
+#HLU / #HLS and the USB console during a transfer (host-tested only); step
+5's ESP32-S3 case on the board (the sender's refusal was checked offline).
+Wi-Fi maintenance mode stays as the fallback until a later release retires it.
 
 ## Reading the lift without a USB cable
 
@@ -59,8 +66,9 @@ release/rollbacktest/) to the Booster first.
 
     mesh_ota_send.py ... <manifest.json written by tools/make_release.py>
 
-(release/ on main holds the lift-checked 1.1.0 Wi-Fi release until this bench
-passes; commit the relay release only then.)
+(release/ holds 1.1.0-524e79c, the relay release that passed this bench. For a
+new build, make_release.py writes tested_on_hardware false; commit it with
+true only once this bench passes with that image.)
 
 Expected:
 
@@ -189,3 +197,7 @@ changes; they belong to the Booster, not this repo:
 When steps 1-5 pass, set tested_on_hardware to true in the next release's
 manifest, and plan the release that retires Wi-Fi maintenance mode on the lift
 (plan docs/superpowers/plans/2026-12-12-mesh-relay-ota.md, "Decisions").
+
+Done for 1.1.0-524e79c (2026-12-14): its manifest says tested_on_hardware true.
+The release that retires Wi-Fi maintenance mode is still to come; until then
+the lift keeps it as the fallback.
