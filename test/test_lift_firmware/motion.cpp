@@ -552,6 +552,22 @@ static void test_the_failsafe_never_cuts_into_a_move() {
   TEST_ASSERT_EQUAL(0, world.driver.reg[Driver::FSAFE_FAULTS]);
 }
 
+// One pass held up for longer than the failsafe waits (the flash being erased for a setting): the
+// motor pauses, and the move goes on to its end.
+static void test_a_move_goes_on_after_the_failsafe_paused_it() {
+  boot();
+  homeLift();
+  for (const char* line : {"up", "down"}) {
+    console(line);
+    run(700);
+    world.run(MOTOR_FAILSAFE_MS + 100);
+    TEST_ASSERT_EQUAL(0, drive());
+    TEST_ASSERT_TRUE_MESSAGE(until(atRest, 15000), line);
+    TEST_ASSERT_EQUAL_MESSAGE(IDLE, state(), line);
+  }
+  TEST_ASSERT_TRUE(onLowerSwitch());
+}
+
 // Only the driver lost its power for a moment: it comes back with its outputs off and no failsafe.
 static void test_a_driver_that_restarted_works_again_at_the_next_move() {
   boot();
@@ -674,6 +690,7 @@ void runMotionTests() {
   RUN_FRESH(test_a_motor_the_lift_can_no_longer_reach_stops_by_itself);
   RUN_FRESH(test_a_firmware_that_hangs_leaves_no_motor_running);
   RUN_FRESH(test_the_failsafe_never_cuts_into_a_move);
+  RUN_FRESH(test_a_move_goes_on_after_the_failsafe_paused_it);
   RUN_FRESH(test_a_driver_that_restarted_works_again_at_the_next_move);
   RUN_FRESH(test_a_driver_switched_off_by_hand_stays_off);
   RUN_FRESH(test_a_driver_that_misses_the_first_question_is_found);
