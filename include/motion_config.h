@@ -25,7 +25,8 @@
 // Motor supervision: SCMD I2C writes are not checked, so re-send them
 #define MOTOR_REFRESH_MS     150         // Re-send the drive (moving) or the stop (at rest) this often
 #define REST_DRIFT_COUNTS    5           // At rest, re-send stop at once if the encoder moves more than this
-#define MOTOR_FAILSAFE_MS    500         // The driver stops the motor by itself after hearing nothing for this long (1.1.1)
+#define MOTOR_FAILSAFE_MS    500         // The driver stops the motor by itself after hearing nothing for this long (1.1.1);
+                                         // a move that this has stopped ends in ERROR (checkFailsafe)
 
 #define MOTOR_READY_TIMEOUT_MS 2000       // MotorControl::begin(): give up waiting for the SCMD to report ready
 

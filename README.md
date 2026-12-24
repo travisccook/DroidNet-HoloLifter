@@ -90,8 +90,10 @@ a simulated lift included. It fixes what a code review found:
 - A lift that has counted itself well above its lowest place, or whose homing
   ended in that error, answers #HLQD with 0, whatever its lower switch reads.
 - The motor driver stops the motor by itself when it hears nothing from the
-  ESP32 for half a second, and is switched on again before a move if it has
-  restarted on its own.
+  ESP32 for half a second. A move that this has stopped does not go on by
+  itself: it ends in an error, which also cuts the fan.
+- The motor driver is switched on again before a move if it has restarted on
+  its own.
 - Repeating a move no longer keeps the motor pushing into a jam.
 - The mesh radio is tried again when it fails at power-up.
 - An update is kept only after it has run for 2 minutes, and another board's

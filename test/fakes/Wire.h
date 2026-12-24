@@ -12,6 +12,7 @@ class TwoWire {
   size_t write(uint8_t b) { tx_.push_back(b); return 1; }
   // 0 = the driver took it, 2 = no answer, 5 = timeout (50 ms, Wire's default)
   uint8_t endTransmission(bool = true) {
+    world.reached(World::At::BUS);
     uint8_t err = transfer(address_);
     if (err == 0 && tx_.size() > 1 && world.loseWrites > 0) { world.loseWrites--; err = 2; }
     if (err != 0) return err;

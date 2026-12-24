@@ -9,7 +9,11 @@ class ESP32Encoder {
  public:
   static inline puType useInternalWeakPullResistors = puType::down;
   void attachHalfQuad(int, int) {}
-  int64_t getCount() { return world.encoder(); }
+  int64_t getCount() {
+    int64_t count = world.encoder();
+    world.reached(World::At::ENCODER);
+    return count;
+  }
   int64_t setCount(int64_t v) { world.setEncoder(v); return v; }
 };
 

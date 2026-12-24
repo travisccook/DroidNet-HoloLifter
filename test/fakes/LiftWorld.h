@@ -119,6 +119,20 @@ struct World {
 
   void run(uint32_t n) { while (n--) tick(); }
 
+  // ---- a firmware that freezes in the middle of its work ----
+  // Once, at the reading of the encoder or the write to the motor driver after the next `freezeSkip`
+  // ones: for `freezeMs` nothing of loop() runs, while the motor, the driver and the radio go on.
+  // (Between two passes run() does the same.)
+  enum class At { NOWHERE, ENCODER, BUS };
+  At       freezeAt = At::NOWHERE;
+  int      freezeSkip = 0;
+  uint32_t freezeMs = 0;
+  void reached(At place) {
+    if (place != freezeAt || freezeSkip-- > 0) return;
+    freezeAt = At::NOWHERE;
+    run(freezeMs);
+  }
+
  private:
   void tick() {
     ms++;

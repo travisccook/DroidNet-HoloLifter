@@ -145,7 +145,13 @@ Motion (silent):
                     a lift rose to the top, where no command could lower it.
                     The motor driver stops the motor by itself when it has
                     heard nothing from the ESP32 for 0.5 s (1.1.1: a broken
-                    I2C wire, a firmware that hangs)
+                    I2C wire, a firmware that hangs). If the firmware then
+                    goes on, the move does not: it ends in ERROR
+                    (error=Firmware_froze_for_a_moment_-_move_ended), with
+                    the fan off. Not as a stop, because a stopped lift obeys
+                    the #HLD that DroidNet's show sends twice a second. The
+                    position is kept, and homing too unless it was under way:
+                    then the next #HLU, #HLH or #HLG homes first
 
 With the guard on (1.1.0, "Permission to rise" below), #HLU, #HLH and an
 upward #HLG from a WCB run only from the guard node while it holds a

@@ -88,6 +88,12 @@ public:
     bool maintDisableConfirmed();
 
     /**
+     * How long ago a drive or a stop was last sent to the driver (ms). From
+     * MOTOR_FAILSAFE_MS on, the driver has stopped the motor by itself
+     */
+    uint32_t sinceWriteMs() const;
+
+    /**
      * Get motor driver ID (for diagnostics)
      * @return Driver ID byte
      */
@@ -97,7 +103,7 @@ private:
     SCMD motorDriver;           // SparkFun SCMD library object
     uint8_t i2cAddress;         // I2C address
     int16_t currentSpeed;       // Current speed setting (last written)
-    uint32_t lastWriteMs;       // millis() of the last drive write (for the refresh)
+    uint32_t lastWriteMs;       // millis() of the last drive write (for the refresh and sinceWriteMs())
     bool initialized;           // Initialization flag
     bool wantEnabled;           // enable()/disable() as last asked by the user
     bool heldOff;               // maintDisable() until maintRestore(): no move switches the driver on

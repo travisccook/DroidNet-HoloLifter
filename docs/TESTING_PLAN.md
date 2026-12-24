@@ -540,6 +540,12 @@ and locked open first):
           then goto 2000 typed again and again, twice   the first goto, however often it is
           a second or faster                            repeated; clear, enable
 
+Not in the table, because nothing on the bench provokes it: a firmware that
+freezes for half a second or more in the middle of a move, and then goes on,
+ends the move in ERROR "Firmware froze for a moment - move ended". Only the
+simulated lift has shown it (test_lift_firmware). If the error ever appears on
+a lift, clear it and move on, and report it: it is a fault of the firmware.
+
 Through a WCB (on the droid: anything on the lift's path opened and locked
 open first, and the guard node asked for permission if the guard is on):
 

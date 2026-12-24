@@ -127,6 +127,35 @@ static void test_a_permission_that_arrives_with_a_mesh_stop_ends_with_it() {
   TEST_ASSERT_TRUE(until([] { return state() == MANUAL_UP; }, 500));
 }
 
+// The radio still hears while loop() is frozen. A #HLS that came then is a stop like any other; a move,
+// the show's repeated #HLD above all, finds the lift in ERROR and does not start it again.
+static void test_lines_that_arrive_while_the_firmware_is_frozen() {
+  Wcb wcb(1);
+  bootWithMesh(wcb);
+  for (const char* line : {"#HLS", "#HLU", "#HLD", "#HLH", "#HLG300"}) {
+    wcb.say("#HLU");
+    TEST_ASSERT_TRUE_MESSAGE(until([] { return drive() > 0; }, 500), line);
+    run(700);
+    wcb.say(line);
+    world.run(MOTOR_FAILSAFE_MS + 200);
+    int stood = height();
+    run(3000);
+    TEST_ASSERT_EQUAL_MESSAGE(strcmp(line, "#HLS") == 0 ? STOPPED : ERROR, state(), line);
+    TEST_ASSERT_INT_WITHIN_MESSAGE(1, stood, height(), line);
+    if (state() == ERROR) {
+      std::string status = wcb.ask("#HLQ", "#HL:STATUS");
+      TEST_ASSERT_NOT_EQUAL_MESSAGE(std::string::npos, status.find("error=Firmware_froze_for_a_moment_-_move_ended"),
+                                    status.c_str());
+    }
+    wcb.say("#HLX");
+    wcb.say("#HLD");
+    TEST_ASSERT_TRUE_MESSAGE(until([] { return state() == MANUAL_DOWN; }, 500), line);
+    TEST_ASSERT_TRUE_MESSAGE(until(atRest, 15000), line);
+    TEST_ASSERT_EQUAL_MESSAGE(IDLE, state(), line);
+    TEST_ASSERT_TRUE_MESSAGE(onLowerSwitch(), line);
+  }
+}
+
 // The lift buffers 8 frames. A stop that finds them all taken is not queued, but it still stops.
 static void test_a_mesh_stop_gets_through_a_full_queue() {
   Wcb wcb(1), other(2), third(3);
@@ -351,6 +380,7 @@ void runMeshTests() {
   RUN_FRESH(test_a_mesh_stop_drops_a_move_at_the_end_of_a_full_queue);
   RUN_FRESH(test_a_permission_that_arrives_with_a_mesh_stop_ends_with_it);
   RUN_FRESH(test_a_mesh_stop_gets_through_a_full_queue);
+  RUN_FRESH(test_lines_that_arrive_while_the_firmware_is_frozen);
   RUN_FRESH(test_the_mesh_cannot_move_a_lift_in_error);
   RUN_FRESH(test_the_answers_say_where_the_lift_is);
   RUN_FRESH(test_a_raised_lift_never_answers_down);

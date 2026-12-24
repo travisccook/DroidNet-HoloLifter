@@ -78,7 +78,8 @@ void MotorControl::switchOn() {
     // steps, 0 = off, which is what every power-up of the driver leaves; what
     // happens on a timeout is FSAFE_CTRL's power-up value (drive kill, I2C
     // ports restarted). The outputs stay enabled, and the next drive we send
-    // is taken as usual. From SparkFun's driver firmware and its library's
+    // is taken as usual: MotionController::checkFailsafe() ends the move before
+    // that. From SparkFun's driver firmware and its library's
     // Run-timeDiagnostics example, not yet tried on the lift.
     // The drive or the stop is sent at least every MOTOR_REFRESH_MS, moving
     // or not; the longest pass of loop() measured on the lift was 49 ms.
@@ -137,9 +138,10 @@ void MotorControl::setSpeed(int16_t speed) {
     uint8_t direction;
     speedToLevelAndDirection(speed, level, direction);
 
-    // Set motor drive (Motor 0 = Channel A)
-    motorDriver.setDrive(0, direction, level);
+    // Set motor drive (Motor 0 = Channel A). The time first: were this write
+    // to hang, the driver has heard nothing meanwhile (sinceWriteMs())
     lastWriteMs = millis();
+    motorDriver.setDrive(0, direction, level);
 }
 
 /**
@@ -152,8 +154,8 @@ void MotorControl::stop() {
 
     bool wasMoving = (currentSpeed != 0);
     currentSpeed = 0;
-    motorDriver.setDrive(0, 0, 0);
     lastWriteMs = millis();
+    motorDriver.setDrive(0, 0, 0);
 
 #if DEBUG_MOTOR
     // Quiet when re-sending a stop at rest (MotionController does it every MOTOR_REFRESH_MS)
@@ -161,6 +163,10 @@ void MotorControl::stop() {
         DEBUG_PRINTLN(F("Motor stopped"));
     }
 #endif
+}
+
+uint32_t MotorControl::sinceWriteMs() const {
+    return millis() - lastWriteMs;
 }
 
 /**

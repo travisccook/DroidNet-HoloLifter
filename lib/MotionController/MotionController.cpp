@@ -60,6 +60,10 @@ void MotionController::begin() {
 void MotionController::update() {
     trackRise();  // the counting drift: the rise since the position was last referenced
 
+    if (checkFailsafe()) {
+        return;
+    }
+
     // Both switches triggered while moving: wiring fault, stop now
     if (isMoving() && checkWiring()) {
         return;
@@ -1089,6 +1093,21 @@ bool MotionController::checkMoveTimeout() {
     return true;
 }
 
+bool MotionController::checkFailsafe() {
+    // In a move the driver hears from us every MOTOR_REFRESH_MS. After
+    // MOTOR_FAILSAFE_MS of silence it has stopped the motor by itself, and our
+    // next drive would start it again, perhaps long after, with a hand near a
+    // lift that stood still: the move ends instead (1.1.1). In ERROR, not as a
+    // stop: DroidNet's show repeats its #HLD twice a second, which a stopped
+    // lift obeys, while ERROR waits for somebody to press Clear. 20 ms early,
+    // as the driver counts steps of 10 ms by its own clock
+    if (!isMoving() || motor.sinceWriteMs() < MOTOR_FAILSAFE_MS - 20) {
+        return false;
+    }
+    enterErrorState("Firmware froze for a moment - move ended");
+    return true;
+}
+
 bool MotionController::checkStall() {
     // Detect stalled motor (no position change)
     int32_t currentPosition = ENCODER_READ(encoder);
@@ -1212,6 +1231,12 @@ void MotionController::setState(MotionState newState) {
 }
 
 void MotionController::setMotorSpeed(int16_t speed) {
+    // Again here, in case it froze since update() began: no drive goes to a
+    // driver that has stopped the motor by itself
+    if (checkFailsafe()) {
+        return;
+    }
+
     // Reversing (a new opposite goto/down during a move, homing started while
     // moving down, ...): stop and let the motor settle first
     uint32_t pause = motionprofile::reversalPauseMs(lastDriveDir, millis() - lastDriveMs, speed,

@@ -709,18 +709,115 @@ static void test_the_failsafe_never_cuts_into_a_move() {
   TEST_ASSERT_EQUAL(0, world.driver.reg[Driver::FSAFE_FAULTS]);
 }
 
-// One pass held up for longer than the failsafe waits (the flash being erased for a setting): the
-// motor pauses, and the move goes on to its end.
-static void test_a_move_goes_on_after_the_failsafe_paused_it() {
+// ---- a firmware that freezes for a moment -------------------------------------------
+
+struct Frozen { const char* before; const char* move; uint32_t after; uint32_t freeze; };
+static Frozen frozen;
+
+// The firmware freezes in the middle of a move for longer than the driver waits, so the driver has
+// stopped the motor. The move does not go on when the firmware does: a hand may be near the lift by
+// then. It ends in ERROR, since a lift that is only stopped obeys the next "down", and DroidNet's
+// show sends one twice a second.
+static void test_a_move_ends_when_the_firmware_froze() {
+  std::string what = std::string(frozen.move) + " frozen after " + std::to_string(frozen.after) + " ms";
+  boot();
+  if (*frozen.before) homeLift();
+  console(frozen.before);
+  TEST_ASSERT_TRUE(until(atRest, 15000));
+  console("relay on");
+  console(frozen.move);
+  run(frozen.after);
+  TEST_ASSERT_TRUE_MESSAGE(motion.isMoving() && drive() != 0, what.c_str());
+  world.run(frozen.freeze);
+  TEST_ASSERT_EQUAL_MESSAGE(0, drive(), what.c_str());
+  world.watch();
+  int stood = height();
+  for (int i = 0; i < 8; i++) {
+    run(400);
+    console(i % 2 ? "down" : frozen.move);
+    assertError("Firmware froze");
+  }
+  TEST_ASSERT_INT_WITHIN_MESSAGE(1, stood, lowest(), what.c_str());
+  TEST_ASSERT_INT_WITHIN_MESSAGE(1, stood, highest(), what.c_str());
+  console("clear");
+  console("down");
+  TEST_ASSERT_TRUE(until(atRest, 15000));
+  TEST_ASSERT_EQUAL_MESSAGE(IDLE, state(), motion.getErrorMessage());
+  TEST_ASSERT_TRUE_MESSAGE(onLowerSwitch() && saysDown(), what.c_str());
+}
+
+// The same wherever in its work it froze: a motor that its driver has stopped gets no drive again.
+static void test_it_ends_wherever_the_firmware_froze() {
   boot();
   homeLift();
-  for (const char* line : {"up", "down"}) {
-    console(line);
-    run(700);
-    world.run(MOTOR_FAILSAFE_MS + 100);
-    TEST_ASSERT_EQUAL(0, drive());
-    TEST_ASSERT_TRUE_MESSAGE(until(atRest, 15000), line);
-    TEST_ASSERT_EQUAL_MESSAGE(IDLE, state(), line);
+  for (const char* move : {"up", "down", "goto 2400", "goto 300", "home"}) {
+    for (World::At place : {World::At::ENCODER, World::At::BUS}) {
+      for (int skip = 0; skip < 6; skip++) {
+        std::string what = std::string(move) + (place == World::At::BUS ? ", write " : ", reading ") + std::to_string(skip);
+        console(move);
+        run(700);
+        TEST_ASSERT_TRUE_MESSAGE(motion.isMoving(), what.c_str());
+        world.freezeMs = MOTOR_FAILSAFE_MS + 200;
+        world.freezeSkip = skip;
+        world.freezeAt = place;
+        TEST_ASSERT_TRUE_MESSAGE(until([] { return world.freezeAt == World::At::NOWHERE; }, 1500), what.c_str());
+        // Frozen in the write of a drive, that one still goes out, for one pass
+        if (place == World::At::BUS) pass();
+        TEST_ASSERT_EQUAL_MESSAGE(ERROR, state(), what.c_str());
+        TEST_ASSERT_EQUAL_MESSAGE(0, drive(), what.c_str());
+        assertError("Firmware froze");
+        console("clear");
+        // Back to the end this move starts from
+        console(strcmp(move, "down") == 0 || strcmp(move, "goto 300") == 0 ? "up" : "down");
+        TEST_ASSERT_TRUE(until(atRest, 30000));
+        TEST_ASSERT_EQUAL_MESSAGE(IDLE, state(), motion.getErrorMessage());
+      }
+    }
+    if (strcmp(move, "up") == 0 || strcmp(move, "goto 2400") == 0) {   // the next one goes down
+      console("up");
+      TEST_ASSERT_TRUE(until(atRest, 30000));
+    }
+  }
+}
+
+// Shorter hold-ups (the flash being erased for a setting) change nothing. In between the check comes
+// first: the driver's clock is its own, and counts in steps of 10 ms.
+static void test_only_a_freeze_the_driver_may_have_noticed_ends_a_move() {
+  boot();
+  homeLift();
+  bool ended = false, went = false;
+  for (uint32_t freeze = 0; freeze < MOTOR_FAILSAFE_MS + 60; freeze += 7) {
+    console("up");
+    run(600);
+    uint32_t silence = world.driver.quietMs + freeze;
+    world.run(freeze);
+    pass();
+    char what[40];
+    snprintf(what, sizeof(what), "%lu ms without a write", (unsigned long)silence);
+    if (silence >= MOTOR_FAILSAFE_MS - 10) {
+      TEST_ASSERT_EQUAL_MESSAGE(ERROR, state(), what);
+      ended = true;
+    } else if (silence <= MOTOR_FAILSAFE_MS - 50) {
+      TEST_ASSERT_EQUAL_MESSAGE(MANUAL_UP, state(), what);
+      went = true;
+    }
+    console("clear");
+    TEST_ASSERT_TRUE(until(atRest, 15000));
+    console("down");
+    TEST_ASSERT_TRUE(until(atRest, 15000));
+    TEST_ASSERT_EQUAL_MESSAGE(IDLE, state(), what);
+  }
+  TEST_ASSERT_TRUE(ended && went);
+}
+
+static void test_a_freeze_at_rest_ends_nothing() {
+  boot();
+  homeLift();
+  for (const char* move : {"up", "goto 700", "home", "down"}) {
+    world.run(5000);
+    console(move);
+    TEST_ASSERT_TRUE(until(atRest, 30000));
+    TEST_ASSERT_EQUAL_MESSAGE(IDLE, state(), motion.getErrorMessage());
   }
   TEST_ASSERT_TRUE(onLowerSwitch());
 }
@@ -858,7 +955,16 @@ void runMotionTests() {
   RUN_FRESH(test_a_motor_the_lift_can_no_longer_reach_stops_by_itself);
   RUN_FRESH(test_a_firmware_that_hangs_leaves_no_motor_running);
   RUN_FRESH(test_the_failsafe_never_cuts_into_a_move);
-  RUN_FRESH(test_a_move_goes_on_after_the_failsafe_paused_it);
+  for (Frozen f : std::vector<Frozen>{{"down", "up", 700, 700}, {"up", "down", 700, 700}, {"down", "goto 2000", 700, 700},
+                                      {"up", "goto 500", 700, 700}, {"down", "home", 700, 700}, {"down", "home", 7000, 700},
+                                      {"", "up", 700, 700}, {"", "goto 1000", 7000, 700}, {"", "home", 7000, 60000},
+                                      {"up", "down", 700, 5000}, {"down", "up", 700, 60000}}) {
+    frozen = f;
+    RUN_FRESH(test_a_move_ends_when_the_firmware_froze);
+  }
+  RUN_FRESH(test_it_ends_wherever_the_firmware_froze);
+  RUN_FRESH(test_only_a_freeze_the_driver_may_have_noticed_ends_a_move);
+  RUN_FRESH(test_a_freeze_at_rest_ends_nothing);
   RUN_FRESH(test_a_driver_that_restarted_works_again_at_the_next_move);
   RUN_FRESH(test_a_driver_switched_off_by_hand_stays_off);
   RUN_FRESH(test_a_driver_that_misses_the_first_question_is_found);

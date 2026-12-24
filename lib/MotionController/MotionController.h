@@ -336,6 +336,8 @@ private:
     bool checkSoftLimits(int8_t direction);  // Check software position limits for given direction (+1=up, -1=down, 0=both)
     void enterErrorState(const char* message);
     bool checkWiring();  // Both switches triggered -> ERROR; true if faulted
+    bool checkFailsafe();  // The driver's failsafe has stopped the motor in a move, since this firmware
+                           // froze -> ERROR; true if faulted (1.1.1)
     void cancelPendingMoves();  // Drop moves queued behind homing (stop/error/home)
     void applyMargin(int32_t margin);  // Set margin; if homed, move the soft limits with it
     void dropHoming();  // Not homed any more: the travel and both switch positions are forgotten
