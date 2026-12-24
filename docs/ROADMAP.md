@@ -60,28 +60,11 @@ lib/NodeConfig, lib/MaintCore, lib/LiftCommands) with this one.
 - At full speed the lift can coast onto the limit switches instead of stopping
   at the soft limit, and a goto can stall short of its target. Test slowly
   first (README, "First setup").
-- Firmware 1.0.2 (code-review fixes: console line endings, #HLS retries, an
-  ERROR that stays through a stop, the stall check and the 30 s limit on
-  every move, a boot without the motor driver, OTA validity) has run only in
-  the native tests. Compile it and work through docs/TESTING_PLAN.md,
-  section 5, on the lift.
-- Firmware 1.0.3 adds `#HLQD<var>[,<c>]`: "is the lift down?" answered
-  straight into a variable on the WCB that asked (`;V,<var>,1` or 0), so a
-  WCB stored command can close a dome panel over the lift with IF instead
-  of a timer. For that, a homed #HLD now runs on past the lower soft limit
-  onto the lower switch at the homing-down speed (it used to stop at the
-  soft limit, where the switch is open, so #HLQD would have answered 0
-  after every retract), and stops in ERROR if the switch has not triggered
-  40 counts below where homing found it. All of it has run only in the
-  native tests. Work through docs/TESTING_PLAN.md, section 6, on the lift.
-
-- Firmware 1.1.0 adds the lift guard: with it on, the lift refuses to rise
-  without a fresh numbered permission from one node (`#HLAG`, `#HLA`,
-  `#HLF1,<n>`), and two fixes: `#HLQD` answers 1 for a lift lowering onto its
-  switch, and a repeated mesh `#HLD` while lowering is not run again. It has
-  run only in the native tests. Work through docs/TESTING_PLAN.md, section 7,
-  on the lift.
-- 1.1.0 also allows for a counting drift seen on a lift (up moves count
+- What has changed since 1.0.2 and not been tried on a lift is listed at the
+  start of docs/TESTING_PLAN.md: most of it needs a lift on the bench. All of
+  1.1.1 (safer homing, switch, driver and stop handling, updates kept only
+  after 2 minutes) is on that list.
+- 1.1.0 allows for a counting drift seen on a lift (up moves count
   fewer encoder counts than down moves), so that a #HLD still lands on its
   switch: the position is re-zeroed where a homed #HLD (or goto) runs onto
   the lower switch (only within a fixed 40 counts above home, so a broken

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Checks how lib/MotionController/MotionController.cpp ends a #HLD. That file
-needs the Arduino core and so is not in the native tests; the speed, the
-overrun guard and the relative-move target are (test/test_motion_profile).
+"""Checks how lib/MotionController/MotionController.cpp ends a #HLD, by reading
+it. test/test_lift_firmware runs the same moves against a simulated lift, and
+test/test_motion_profile the speed, the overrun guard and the relative-move
+target.
 
 Since 1.0.3 a #HLD always ends on the lower limit switch, homed or not, so
 #HLQD can report the lift down after a normal retract: a homed #HLD slows to

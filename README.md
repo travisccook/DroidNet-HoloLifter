@@ -72,30 +72,36 @@ project. Product names belong to their owners.
 ## What has been tested
 
 One lift, in one droid, since October 2026: motion, homing, limit switches,
-the fan relay, the mesh node, and over-the-air updates with automatic
-rollback (over Wi-Fi, and since 2026-12-14 over the mesh relay: release/README.md,
-"Bench results"). Nothing else has been tested. If you build one, you are the second.
+the fan relay, the mesh node, the lift guard, and over-the-air updates with
+automatic rollback (over Wi-Fi, and since 2026-12-14 over the mesh relay:
+release/README.md, "Bench results"), up to firmware 1.1.0-524e79c, the one in
+release/. Nothing else has been tested. If you build one, you are the second.
+What has changed since 1.0.2 and not been tried on a lift is listed at the
+start of [docs/TESTING_PLAN.md](docs/TESTING_PLAN.md).
 
-Firmware 1.0.2 has only been tested on a computer (the unit tests): it has
-not yet been compiled for the board or run on the lift. What it changes, and
-what still has to be tried on the lift, is in docs/TESTING_PLAN.md,
-section 5.
+Firmware 1.1.1 has been tested on a computer only, the whole firmware against
+a simulated lift included. It fixes what a code review found:
 
-Firmware 1.0.3 adds #HLQD (below), and a homed #HLD now ends on the lower
-limit switch instead of at the soft limit just above it. It too has passed
-only the unit tests: not yet compiled for the board, run on the lift or
-tried with a WCB (docs/TESTING_PLAN.md, section 6). Since then the `;V` form
-of #HLQD has answered a WCB on one lift; the `@` form has not been tried.
+- A homing that measures much less than the lift's travel ends in an error,
+  instead of taking a loose wire for the bottom.
+- A lift that rises although its lower switch reads pressed (its plug is off)
+  stops after about 200 counts, instead of rising to where no command can
+  lower it. And a homed lift that stands high answers #HLQD with 0, whatever
+  that switch reads.
+- The motor driver stops the motor by itself when it hears nothing from the
+  ESP32 for half a second, and is switched on again before a move if it has
+  restarted on its own.
+- Repeating a move no longer keeps the motor pushing into a jam.
+- A move sent right after #HLS runs.
+- The mesh radio is tried again when it fails at power-up.
+- An update is kept only after it has run for 2 minutes, and another board's
+  image is refused over Wi-Fi too.
 
-Firmware 1.1.0 adds the lift guard (below), which is off by default. It has
-passed the unit tests and was built for the board with the counting-drift
-changes below (release/ at tag v1.1.0). On 2026-12-08 its mesh steps passed
-on one lift in a droid, through a WCB; its USB steps have not been run
-(docs/TESTING_PLAN.md, section 7). release/ now holds 1.1.0-524e79c: 1.1.0
-with updates over the mesh relay (below). Coming from 1.0.2 with the guard
-off, you get 1.0.3's #HLQD and homed #HLD, plus two fixes: #HLQD answers 1
-for a lift lowering onto its lower switch, and a mesh #HLD while the lift is
-already lowering is not run again. #HLI and #HL? answer with longer lines.
+Firmware 1.1.0 adds the lift guard (below), which is off by default, and two
+fixes: #HLQD answers 1 for a lift lowering onto its lower switch, and a mesh
+#HLD while the lift is already lowering is not run again. #HLI and #HL? answer
+with longer lines than in 1.0.3, which added #HLQD (below) and has a homed #HLD
+end on the lower limit switch instead of at the soft limit just above it.
 
 1.1.0 also deals with a counting drift seen on a lift running 1.0.3: up
 moves counted fewer encoder counts than down moves, so the position read at
@@ -109,9 +115,9 @@ kept), a homed #HLU or goto that runs onto the upper switch
 re-anchors it, the check allows a twentieth of the travel (more after long
 runs of gotos that met neither switch), a stall below home with the switch
 open counts as the missed switch, and #HLX after "Lower switch did not
-trigger" drops homing so the next #HLD can land. On 2026-12-08 the droid
-steps P11, P12 and P17 passed on one lift: over ten cycles each it stopped on
-its lower switch, with no creep. The bench steps have not been run
+trigger" drops homing so the next #HLD can land. On 2026-12-08 the lift ran
+ten cycles over its whole travel and stopped on its lower switch within 5
+counts of home each time, and again after ten sweeps with gotos
 (docs/TESTING_PLAN.md, section 8; docs/SERIAL_COMMANDS.md, "The counting
 drift").
 
@@ -232,7 +238,7 @@ Queries:
     #HLR            reboot (stops the lift first; homing is lost). Within 2
                     minutes of an update it brings the old version back
 
-Is the lift down? (1.0.3, not yet tried on a lift):
+Is the lift down? (1.0.3):
 
     #HLQD<var>      answers the asking WCB with ;V,<var>,1 (lift on its
                     lower switch and not moving) or ;V,<var>,0, which sets
@@ -252,7 +258,7 @@ is not homed yet (after a restart) then answers 1 wherever it is, even raised.
 Before relying on it, raise the lift and check that #HLL shows lower=0
 (docs/SERIAL_COMMANDS.md, "#HLQD").
 
-Permission to rise (1.1.0, not yet tried on a lift; off until #HLAG<node>):
+Permission to rise (1.1.0; off until #HLAG<node>):
 
     #HLAG<node>              node 1-20 is the only one that may start the lift
                              upward or power the fan; 0 turns the guard off
@@ -317,13 +323,8 @@ lift switched on for 2 minutes after the update.
 Checked on one lift in a droid on 2026-12-14 (docs/RELAY_OTA_BENCH.md steps 0
 to 6; each step's result is in release/README.md, "Bench results"): normal
 updates, the refusal while the lift moves, an abandoned transfer, a rollback
-and an image without the HoloLifter marker. Not tried on a lift: pressing a
-limit switch during a transfer; #HLU refused, #HLS accepted and the USB
-console during one (host-tested only); the USB lines after the reboot (#HLI's
-version and slot stood in for them); and step 5's ESP32-S3 image on the board
-(the sender's refusal was checked offline, the board's chip-family check is
-host-tested only). Wi-Fi maintenance mode stays as the fallback until a later
-release retires it.
+and an image without the HoloLifter marker. Wi-Fi maintenance mode stays as
+the fallback until a later release retires it.
 
 ## Updates over Wi-Fi (fallback)
 
@@ -351,7 +352,7 @@ the previous one on its own. "Reach" means it received a frame from another
 node of the mesh (a WCB sends a heartbeat about every 10 s), so update with
 a WCB switched on. Since 1.1.1 it is kept only after it has run for 2 minutes:
 if it crashes, or anything restarts the lift before that (#HLR, a power-off),
-the previous version is back by itself (host-tested; not yet tried on a lift).
+the previous version is back by itself.
 Maintenance mode has no password: anyone on that network can upload firmware
 while it is on. Details in [docs/MAINTENANCE_API.md](docs/MAINTENANCE_API.md).
 
@@ -360,7 +361,9 @@ while it is on. Details in [docs/MAINTENANCE_API.md](docs/MAINTENANCE_API.md).
 ## Tests
 
 The mesh client, the command parser, the motion profile and the maintenance
-logic are plain C++ and run on your computer:
+logic are plain C++ and run on your computer. Since 1.1.1 the whole firmware
+does too, against a simulated motor driver, platform, encoder, switches and
+WCB (test/test_lift_firmware; macOS and Linux):
 
     pio test -e native
 

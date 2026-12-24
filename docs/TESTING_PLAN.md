@@ -4,6 +4,44 @@ Three levels, from no hardware to the lift in the droid. Command details are
 in docs/SERIAL_COMMANDS.md; where this page and that one differ, that one is
 right.
 
+## Still untried on a lift
+
+One lift, in one droid, runs 1.1.0-524e79c. Of what 1.0.2 and the releases
+after it changed, this is what nobody has tried on a lift: the one list of it,
+so other pages need not say it again. Take a step off when it has passed. What
+the droid could show has passed there (2026-12-08 and 2026-12-14, noted in each
+section); most of the rest needs a USB cable, a switch wire or the driver's
+plug, so a lift on the bench. The steps are in the sections below and in
+docs/RELAY_OTA_BENCH.md.
+
+    SINCE   WHAT                                                     STEPS
+    ------  -------------------------------------------------------  --------------
+    1.0.2   the USB console: line endings, strict numbers, `hl`      N1-N4
+            the stall check with the lower switch pressed            N6
+            speed 50 over the full travel inside 30 s                N7
+            an ERROR that stays through a stop                       N8
+            starting without the motor driver                        N9
+            #HLU repeated while homing; #HLU right behind #HLS       N10, N11
+            #HLOF kept through maintenance mode; the driver on       N12, N13
+            again after it; the radio's 5 s retry on return          N16
+    1.0.3   #HLQD over USB and with bad names                        D1-D7, D11
+            down <n> below the soft limit                            D10
+            the lower switch unplugged; its signal shorted           D12, D13
+            the answer 0 while it lowers (a close-ask gave it)       D15
+            the answer 0 into a WCB's variable; a WCB with its       D16, D19
+            own command character
+            the answer reaching only the asking WCB; #HLZP0          D17, D18
+            a panel that stays open on the answer 0                  D20
+    1.1.0   the guard's console commands                             U1-U6
+            the counting drift on the bench                          P1-P10,
+                                                                     P14-P16
+            #HLX after "Lower switch did not trigger"                P13
+            during a relay update: a limit switch pressed, #HLU      RELAY_OTA_
+            and #HLS, the USB console; the USB lines after it; an    BENCH 1, 5
+            ESP32-S3 image refused by the lift itself
+            release/hololifter.factory.bin                           never flashed
+    1.1.1   all of it                                                R1-R13
+
 ## 1. Native unit tests (no hardware)
 
 The pure C++ libraries, and since 1.1.1 the whole firmware against a simulated
@@ -135,12 +173,14 @@ that it returns to the mesh. A new image that cannot reach the mesh within
 30 s of booting rolls back to the previous one on its own; since 1.1.1 it is
 kept only after 2 minutes (section 9, R10-R12).
 
-## 5. Firmware 1.0.2: not yet tried on hardware
+## 5. Firmware 1.0.2: the code review's fixes
 
-1.0.2 (code-review fixes) has passed the native and Python tests only. It
-has not been compiled for the ESP32 or run on the lift. Until each step
-below has been done on the lift, treat its EXPECT column as what the code
-is meant to do, not as a result. Start with `pio run`, then B1-B10 again.
+On the lift since December 2026, as part of the later releases. Passed in a
+droid, over the mesh: N5 as #HLD then #HLU (2026-12-08, nine times in P11),
+N10 with a single #HLU (2026-12-08), N14 (2026-12-07 and 2026-12-14), N15 with
+the rollback-test image instead of switched-off WCBs (2026-12-14), and N16
+once (2026-12-08, LC8b), without the 5 s retry. Until each other step has been
+done, treat its EXPECT column as what the code is meant to do, not as a result.
 
     STEP  WHAT                                          EXPECT
     ----  --------------------------------------------  ---------------------------------------
@@ -169,23 +209,28 @@ is meant to do, not as a result. Start with `pio run`, then B1-B10 again.
     N13   enable, mesh maint 1, POST /api/done          the motor driver is enabled again
     N14   OTA with a WCB switched on                    "[ota] new image marked valid" once a
                                                         mesh frame has arrived (a WCB's
-                                                        heartbeat: about every 10 s)
+                                                        heartbeat: about every 10 s); since
+                                                        1.1.1 after 2 minutes (R11)
     N15   OTA with every WCB switched off               "[ota] ... rolling back" after 30 s;
                                                         version shows the old firmware
     N16   maintenance and back, several times           on the mesh again each time; the line
                                                         "[mesh] radio is down; restarting it"
                                                         means the 5 s retry had to step in
 
-## 6. Firmware 1.0.3: #HLQD and #HLD onto the switch, not yet tried on hardware
+## 6. Firmware 1.0.3: #HLQD and #HLD onto the switch
 
 1.0.3 adds `#HLQD<var>[,<c>]` (docs/SERIAL_COMMANDS.md, "#HLQD"), and a
 homed #HLD now runs on past the lower soft limit onto the lower switch, so
 that #HLQD can answer 1 after a retract (before, it stopped at the soft
-limit, where the switch is open). It has passed the native and Python tests
-only: it has not been compiled for the ESP32, run on the lift or tried with
-a WCB. Until each step below has been done, treat its EXPECT column as what
-the code is meant to do, not as a result. Start with `pio run`, then B1-B7
-again.
+limit, where the switch is open). Passed on one lift in a droid, over the
+mesh, on 2026-12-08: a homed #HLD ends on the switch (D8 and D9, as P11);
+#HLQD there set liftdown = 1 on the asking WCB (D14, as P12), whose stored
+command then closed the panel (half of D20); and asked with `,@`, as a droid
+controller does to read the answer itself, it answered `@V,<var>,1` there and
+`@V,<var>,0` on a raised lift (LC4 and LC6, section 7). While the lift lowers
+(D15) only a close-ask was asked, which answered 0 (LC7). Until each other
+step has been done, treat its EXPECT column as what the code is meant to do,
+not as a result.
 
 Over USB (`hl` prints the answer instead of sending it):
 
@@ -347,10 +392,10 @@ switch's pin open as the same fault, and drops homing when #HLX clears that
 error. It has passed the native and Python tests, and was compiled for the
 board as the 1.1.0 release (release/ at tag v1.1.0; release/ now holds
 1.1.0-524e79c, which keeps these changes). On 2026-12-08 the droid steps
-P11, P12 and P17 passed on one lift in a droid: over ten cycles each the lift
-stopped on its lower switch between -2 and -5, with no creep. Until each
-other step below has been done, treat its EXPECT column as what the code is
-meant to do, not as a result.
+P11, P12 and P17 passed on one lift in a droid: in P11's ten cycles the lift
+stopped on its lower switch between -2 and -5, with no creep, and after P17's
+ten sweeps at -2. Until each other step below has been done, treat its EXPECT
+column as what the code is meant to do, not as a result.
 
 On the bench over USB (status, limits and the console lines). Note the
 numbers each step prints: they measure the drift.
@@ -445,7 +490,7 @@ the lower switch, and P9, P10 and P16 pull a switch's wire.
           travel of 2,980 or more), then ;w15,#HLD and
           ;w15,#HLQ
 
-## 9. Firmware 1.1.1: safer moves and updates, not yet tried on hardware
+## 9. Firmware 1.1.1: safer moves and updates
 
 1.1.1 fixes what a code review found on 2026-12-23. It has passed the native
 tests, test_lift_firmware among them (section 1), and the Python tests: it

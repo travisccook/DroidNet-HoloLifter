@@ -55,7 +55,9 @@
 // same distance, so 1.0.3's fixed 40 stopped normal descents in ERROR with the
 // switch pressed 45-50 counts below. 1.1.0: a twentieth of the travel, about
 // 150 counts on a lift of about 3,000, growing with long runs of gotos that
-// meet neither switch. Not yet tried on the lift.
+// meet neither switch. On the lift (2026-12-08, speed 255) eleven #HLDs after
+// up moves and gotos over the whole travel landed within 5 counts of home,
+// without an ERROR.
 #define LOWER_SWITCH_OVERRUN_COUNTS 40   // the smallest allowance (and 1.0.3's only one)
 #define DRIFT_TOLERANCE_TRAVEL_DIV  20   // allowance = travel / 20, or 40 + rise / 20, when larger
 

@@ -142,22 +142,21 @@ permission; #HLD, #HLS and #HLX always run. On a lift that is not homed
 (after a reboot, or after #HLX has cleared "Lower switch did not trigger")
 every #HLG counts as upward, since it homes going up first.
 
-New in 1.0.2, and not yet tried on a lift (docs/TESTING_PLAN.md, section 5):
-a repeated #HLU during homing, the ignored #HLS retry, #HLS leaving an ERROR
-in place, the 30 s limit on every move (counted from the move command;
-homing has its own 15 s), the stall check on #HLU while the lower switch is
-still pressed, and the boot without a motor driver: the console and the mesh
-still start, #HLQ shows state=ERROR with
+New in 1.0.2 (docs/TESTING_PLAN.md starts with what has not been tried on a
+lift): a repeated #HLU during homing, the ignored #HLS retry, #HLS leaving
+an ERROR in place, the 30 s limit on every move (counted from the move
+command; homing has its own 15 s), the stall check on #HLU while the lower
+switch is still pressed, and the boot without a motor driver: the console
+and the mesh still start, #HLQ shows state=ERROR with
 error=Motor_driver_not_found_-_check_I2C_wiring,_then_restart, and every
 move is refused (before 1.0.2 the firmware halted at boot).
 
-New in 1.0.3, and not yet tried on a lift (docs/TESTING_PLAN.md, section 6):
-a homed #HLD ends on the lower switch instead of at the lower soft limit, so
-#HLQD (below) can report the lift down after a retract; the 40-count check
-below where homing found the switch; and the USB console's `down <n>` on a
-lift already below the lower soft limit (resting on the switch) is refused
-instead of moving the lift up to that limit (likewise `up <n>` above the
-upper soft limit).
+New in 1.0.3: a homed #HLD ends on the lower switch instead of at the lower
+soft limit, so #HLQD (below) can report the lift down after a retract; the
+40-count check below where homing found the switch; and the USB console's
+`down <n>` on a lift already below the lower soft limit (resting on the
+switch) is refused instead of moving the lift up to that limit (likewise `up
+<n>` above the upper soft limit).
 
 Configuration (silent; speed and margin auto-save):
 
@@ -205,8 +204,9 @@ Queries (reply):
 
 ### #HLQD: "is the lift down?" in a WCB variable
 
-New in 1.0.3. Tested only in the native tests: not yet run on a lift or
-with a WCB (docs/TESTING_PLAN.md, section 6).
+New in 1.0.3. Tried on one lift in a droid on 2026-12-08: 1 with the lift
+down, into a WCB's variable and in the `@` form, and 0 with it raised in the
+`@` form (docs/TESTING_PLAN.md, section 6).
 
 A WCB stored command decides with IF, and IF tests only that WCB's own
 variables, so a broadcast #HL:STATUS line cannot gate it. #HLQD writes the
@@ -272,13 +272,12 @@ no answer on the mesh, and `hl` on the USB console prints
 #HL:ERROR badcmd (...). The answer never starts with { and never contains
 ^ (both are special to WCBs).
 
-From a WCB stored command (from the WCB's own ?HELP,VAR text; not yet
-tried with the lift): a WCB evaluates IF when its sequence starts, so an
-IF does not see a variable set later in the same sequence. Ask in one
-stored command and test in another that runs after the answer has
-arrived. Set the variable to 0 before asking, so that a missing answer
-(lift switched off, off the mesh or in maintenance mode) leaves 0, not an
-old 1:
+From a WCB stored command (from the WCB's own ?HELP,VAR text): a WCB
+evaluates IF when its sequence starts, so an IF does not see a variable set
+later in the same sequence. Ask in one stored command and test in another
+that runs after the answer has arrived. Set the variable to 0 before asking,
+so that a missing answer (lift switched off, off the mesh or in maintenance
+mode) leaves 0, not an old 1:
 
     first:                 ;V,liftdown,0 then ;wHoloLifter,#HLQDliftdown
     later, separately:     IF,liftdown=1^<the command that closes the panel>
@@ -522,9 +521,8 @@ stop, reset, speed, margin, relay, ...) and adds:
 A console line ends with CR, LF or CRLF. Lines are handled one per loop
 pass (about 10 ms), in the order received. `stop` leaves an ERROR in place,
 as #HLS does; `home` and `reset` / `clear` answer "ERROR <reason>" when they
-are refused. (1.0.2, not yet tried on a lift: this paragraph, the strict
-numbers and the `hl` pass-through above. Before 1.0.2 a CRLF line lost its
-arguments.)
+are refused. (1.0.2: this paragraph, the strict numbers and the `hl`
+pass-through above. Before, a CRLF line lost its arguments.)
 
     mesh            show mesh config and counters (passwords hidden)
     mesh pw <pw>                 mesh password (mesh is OFF until set)
