@@ -269,17 +269,47 @@ static void test_after_a_homing_cut_short_the_show_hears_not_down() {
   }
   std::string status = wcb.ask("#HLQ", "#HL:STATUS");
   TEST_ASSERT_NOT_EQUAL_MESSAGE(std::string::npos, status.find("error=Lower_switch_still_pressed_-_check_its_plug"), status.c_str());
-  // The wire mended: Lower lowers it, and says what is still to do
+  // The wire mended, one Lower is enough
   world.lowerWire = World::Wire::GOOD;
   run(100);
   wcb.say("#HLX");
   wcb.say("#HLD");
   TEST_ASSERT_TRUE(until([] { return state() == MANUAL_DOWN; }, 500));
-  TEST_ASSERT_TRUE(until([] { return state() == ERROR; }, 15000));
-  TEST_ASSERT_TRUE(onLowerSwitch());
   TEST_ASSERT_EQUAL_STRING("@V,q,0", wcb.ask("#HLA1,0,q,@", "@V,").c_str());
-  status = wcb.ask("#HLQ", "#HL:STATUS");
-  TEST_ASSERT_NOT_EQUAL_MESSAGE(std::string::npos, status.find("error=Homing_failed_-_press_Clear_then_Raise_to_home_it_again"), status.c_str());
+  TEST_ASSERT_TRUE(until([] { return state() == IDLE; }, 15000));
+  TEST_ASSERT_TRUE(onLowerSwitch());
+  TEST_ASSERT_EQUAL_STRING("@V,q,1", wcb.ask("#HLA1,0,q,@", "@V,").c_str());
+}
+
+// Homing met a false top (the upper switch's wire opened for a moment). The show's Lower can't end with a
+// "down" then, but its next Raise, which clears no error, homes the lift, and the Lower after it does.
+static void test_after_a_false_top_the_shows_raise_homes_the_lift() {
+  configureMesh();
+  Wcb wcb(1);
+  boot();
+  wcb.say("#HLAG1");
+  run(100);
+  TEST_ASSERT_EQUAL_STRING("@V,p,1", wcb.ask("#HLA1,60,p,@", "@V,").c_str());
+  wcb.say("#HLU");
+  TEST_ASSERT_TRUE(until([] { return height() > 1500; }, 20000));
+  world.upperWire = World::Wire::OFF;
+  run(200);
+  world.upperWire = World::Wire::GOOD;
+  TEST_ASSERT_TRUE(until([] { return state() == ERROR; }, 20000));
+  run(300);
+  for (const char* line : {"#HLF0", "#HLX", "#HLD", "#HLD", "#HLD"}) {
+    wcb.say(line);
+    run(300);
+    TEST_ASSERT_EQUAL_STRING_MESSAGE("@V,q,0", wcb.ask("#HLA1,0,q,@", "@V,").c_str(), line);
+  }
+  TEST_ASSERT_EQUAL_STRING("@V,p,1", wcb.ask("#HLA2,60,p,@", "@V,").c_str());
+  wcb.say("#HLU");
+  TEST_ASSERT_TRUE(until([] { return motion.isHomed() && state() == IDLE; }, 45000));
+  wcb.say("#HLX");
+  wcb.say("#HLD");
+  TEST_ASSERT_TRUE(until([] { return state() == MANUAL_DOWN; }, 500));
+  TEST_ASSERT_TRUE(until([] { return state() == IDLE; }, 15000));
+  TEST_ASSERT_EQUAL_STRING("@V,q,1", wcb.ask("#HLA2,0,q,@", "@V,").c_str());
 }
 
 static void test_the_usb_bench_command_runs_mesh_lines() {
@@ -386,6 +416,7 @@ void runMeshTests() {
   RUN_FRESH(test_a_raised_lift_never_answers_down);
   RUN_FRESH(test_an_unplugged_lift_not_yet_homed_answers_not_down_after_it_rose);
   RUN_FRESH(test_after_a_homing_cut_short_the_show_hears_not_down);
+  RUN_FRESH(test_after_a_false_top_the_shows_raise_homes_the_lift);
   RUN_FRESH(test_the_usb_bench_command_runs_mesh_lines);
   RUN_FRESH(test_a_radio_that_fails_at_power_up_is_tried_again);
   RUN_FRESH(test_the_radio_is_not_tried_while_the_lift_moves);

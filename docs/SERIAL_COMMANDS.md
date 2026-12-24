@@ -82,7 +82,8 @@ Motion (silent):
                     that reads pressed where the lift cannot be down is no
                     landing: the lift stops, and #HLQD answers 0 (its wire is
                     loose or off; "Is the lift down", below). A #HLD that
-                    finds it so from the start ends in ERROR
+                    finds it so from the start, on a lift that has been lower
+                    down, ends in ERROR
                     (error=Lower_switch_still_pressed_-_check_its_plug)
     #HLS            STOP now; also cuts holofan power (fail-safe). Handled
                     ahead of any queued command; moves (U, D, H, G) still
@@ -102,11 +103,9 @@ Motion (silent):
                     a press on the way down became the zero. The number is
                     HOMING_TRAVEL_MIN_COUNTS in include/motion_config.h, set
                     for a lift that measures 2,876 to 2,990: a lift with
-                    another travel needs its own. After this ERROR the lift
-                    does not know where its bottom is: #HLQD answers 0 until
-                    a homing succeeds, and a #HLD that comes to rest on the
-                    lower switch ends in ERROR
-                    (error=Homing_failed_-_press_Clear_then_Raise_to_home_it_again)
+                    another travel needs its own. After this ERROR, with the
+                    wire mended, #HLX and #HLD lower the lift; what #HLQD
+                    answers then: "Is the lift down", below
     #HLG<pos>       go to absolute position (encoder counts, may be negative);
                     if not homed yet, runs homing first and then goes to
                     <pos>, checked against the soft limits homing just set
@@ -261,8 +260,8 @@ Not homed, ERROR and STOPPED do not matter on their own: the switch
 decides. Where each command leaves the lift:
 
     #HLD        on the lower switch, homed or not (since 1.0.3): once it
-                has stopped, #HLQD answers 1 (0 after a homing that ended in
-                "too short", until one succeeds)
+                has stopped, #HLQD answers 1 (0 where it has reason to doubt
+                the switch, below)
     #HLH        at the lower soft limit, #HLM counts above the point where
                 homing found the switch, which is open there: 0. Send #HLD
                 after #HLH to settle the lift onto the switch
@@ -279,11 +278,17 @@ lower-switch wire reads as pressed, wherever the lift is. Since 1.1.1 #HLQD
 the switch, homed or not. It answers 0
 
 - where the lift stands more than 200 counts above the lowest place it has
-  been, by what it has counted since it was switched on. Homing's rise to the
-  upper switch counts too: from there it is at least 2,700 counts down.
-- after a homing that ended in "Homing travel <n> too short", until a homing
-  has succeeded, wherever the lift is and whatever is plugged in or cleared
-  meanwhile.
+  been, by what it has counted since it was switched on;
+- where it has come down less than 2,500 counts from the top that its last
+  homing found: the bottom is at least 2,700 (HOMING_TRAVEL_MIN_COUNTS) below
+  the upper switch, however high the lift was when it was switched on.
+
+The second one can also hold for a lift that is down: homing took an upper
+wire that opened for a moment for the top, and ended in "Homing travel <n> too
+short". The lift can't tell which of the two ends was wrong, so it answers 0
+until it has homed. #HLD leaves it on its switch without an ERROR then, so
+that #HLU, with everything above the lift open, homes it again; after the
+next #HLD it answers 1.
 
 #HLQ and #HLL still show what the switch reads. Before 1.1.1 #HLQD answered 1
 in all of these. Two cases are left in which a panel gated on the answer
@@ -304,9 +309,8 @@ triggered"); #HLQD answers 0 then.
 
 To get a lift down whose lower-switch wire is off, plug the wire in or mend it
 first: until the switch reads open, no command lowers the lift. Then #HLX and
-#HLD lower it. If homing had ended in "too short", the lift still answers 0 on
-its switch: send #HLX, then #HLU with everything above the lift open (it homes
-first, a full rise), and then #HLD.
+#HLD lower it, and #HLQD answers 1 once it is down, also after a homing that
+the wire had ended in "too short".
 
 A malformed #HLQD (no name, a name over 15 characters or with any other
 character, a bad `<c>`) is not a command: like any malformed action it gets

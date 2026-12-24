@@ -188,9 +188,9 @@ public:
     /**
      * Whether the lower limit switch reads pressed and the lift still has no
      * reason to call itself down (1.1.1): by its counts it stands well above
-     * the lowest place it has been, or homing met a switch part of the way
-     * and has not succeeded since. The switch is normally closed, so it
-     * reads pressed wherever the lift is when its plug or a wire is off
+     * the lowest place it has been, or has not come far enough down from the
+     * top that homing found. The switch is normally closed, so it reads
+     * pressed wherever the lift is when its plug or a wire is off
      */
     bool lowerSwitchDoubtful() const;
 
@@ -293,8 +293,7 @@ private:
     int32_t risePressed;      // How far the lift has risen while the lower switch kept reading pressed (1.1.1)
     int32_t aboveLowest;      // How far the lift has risen above the lowest place it has been, so at least this
                               // far above its lower switch, wherever it was switched on (1.1.1)
-    bool homingCutShort;      // Homing met a switch part of the way: until one succeeds, no reading of the
-                              // lower switch says that the lift is down (1.1.1)
+    int32_t aboveByTop;       // The same by the last top that homing found: HOMING_TRAVEL_MIN_COUNTS there (1.1.1)
 
     bool motorMissing;        // motorFault(): the driver never started
     bool lowerSwitchFault;    // The ERROR is "Lower switch did not trigger": clearError() drops homing
@@ -350,7 +349,7 @@ private:
 
     void trackRise();             // update(): add this pass's upward counts to riseSinceRef while moving,
                                   // and to risePressed while the lower switch reads pressed; aboveLowest
-                                  // follows every count, up and down
+                                  // and aboveByTop follow every count, up and down
     int32_t driftAllowance() const;  // motionprofile::driftAllowance(homedTravel, riseSinceRef)
     void referenceAtSwitch(int8_t dir);  // A homed move stopped on the switch ahead (dir +1 upper,
                                          // -1 lower): re-anchor or re-zero there if it ran onto it

@@ -87,8 +87,9 @@ a simulated lift included. It fixes what a code review found:
 - A lift that rises although its lower switch reads pressed (its plug is off)
   stops after about 200 counts, instead of rising to where no command can
   lower it.
-- A lift that has counted itself well above its lowest place, or whose homing
-  ended in that error, answers #HLQD with 0, whatever its lower switch reads.
+- A lift that has counted itself well above its lowest place, or that has not
+  come far enough down from the top that homing found, answers #HLQD with 0,
+  whatever its lower switch reads.
 - The motor driver stops the motor by itself when it hears nothing from the
   ESP32 for half a second. A move that this has stopped does not go on by
   itself: it ends in an error, which also cuts the fan.

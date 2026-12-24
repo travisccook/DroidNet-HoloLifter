@@ -339,8 +339,8 @@ static const char* pair() {
 }
 
 // A switch that reads pressed part of the way (its wire opened) is not the end of the travel: homing
-// must not set its zero, or its top, there. Nor has the lift any reason to call itself down from then
-// on, whatever its lower switch reads, until it has homed.
+// must not set its zero, or its top, there. Nor does the lift call itself down there, however often
+// somebody clears the error and sends it down.
 static void test_homing_refuses_a_bottom_part_way_up() {
   world.height = switchedOnAt;
   boot();
@@ -360,11 +360,11 @@ static void test_homing_refuses_a_bottom_part_way_up() {
     TEST_ASSERT_FALSE_MESSAGE(saysDown(), pair());
     console("down");
     run(300);
-    TEST_ASSERT_EQUAL_MESSAGE(ERROR, state(), pair());
+    if (switchedOnAt == 0) assertError("Lower switch still pressed - check its plug");
     TEST_ASSERT_FALSE_MESSAGE(saysDown(), pair());
   }
   TEST_ASSERT_INT_WITHIN(1, lowest(), highest());
-  // The wire holds again: down lowers it, but only homing tells whether that is the bottom
+  // The wire holds again: one down is enough, for by its counts the lift is at the bottom then
   world.lowerWire = World::Wire::GOOD;
   run(100);
   console("clear");
@@ -372,16 +372,87 @@ static void test_homing_refuses_a_bottom_part_way_up() {
   TEST_ASSERT_TRUE(until(atRest, 15000));
   run(300);
   TEST_ASSERT_TRUE(onLowerSwitch());
-  assertError("Homing failed - press Clear then Raise to home it again");
-  TEST_ASSERT_FALSE_MESSAGE(saysDown(), pair());
-  console("clear");
-  TEST_ASSERT_FALSE_MESSAGE(saysDown(), pair());
+  TEST_ASSERT_EQUAL_MESSAGE(IDLE, state(), motion.getErrorMessage());
+  TEST_ASSERT_TRUE_MESSAGE(saysDown(), pair());
+  TEST_ASSERT_FALSE(motion.isHomed());
   console("up");
   TEST_ASSERT_TRUE(until(atRest, 45000));
   TEST_ASSERT_TRUE_MESSAGE(motion.isHomed(), motion.getErrorMessage());
   console("down");
   TEST_ASSERT_TRUE(until(atRest, 15000));
   TEST_ASSERT_TRUE_MESSAGE(saysDown(), pair());
+}
+
+// What DroidNet's show sends for Lower while the lift does not say that it is down: a clear and a
+// down, then a down twice a second for half a minute. Nothing may move, and no answer may be "down".
+static void lowerInVain() {
+  run(300);
+  console("clear");
+  world.watch();
+  for (int i = 0; i < 60; i++) {
+    console("down");
+    run(500);
+    TEST_ASSERT_TRUE(stillAndOff());
+    TEST_ASSERT_FALSE(saysDown());
+  }
+  TEST_ASSERT_INT_WITHIN(1, lowest(), highest());
+}
+
+// Homing can meet a false top as well: the upper switch's wire opened for a moment. Back on its lower
+// switch the lift can't tell which of the two ends was wrong, so it doesn't call itself down until it
+// has homed. The raise that homes it must work at once: the show clears an error only when it lowers.
+static void test_after_a_false_top_a_raise_homes_it_again() {
+  boot();
+  console("home");
+  TEST_ASSERT_TRUE(until([] { return height() > 1500; }, 20000));
+  world.upperWire = World::Wire::OFF;
+  run(200);
+  world.upperWire = World::Wire::GOOD;
+  TEST_ASSERT_TRUE(until(atRest, 20000));
+  assertError("Homing travel ");
+  TEST_ASSERT_TRUE(onLowerSwitch());
+  TEST_ASSERT_FALSE(saysDown());
+  lowerInVain();
+  console("up");
+  TEST_ASSERT_TRUE(until(atRest, 45000));
+  TEST_ASSERT_TRUE_MESSAGE(motion.isHomed(), motion.getErrorMessage());
+  console("down");
+  TEST_ASSERT_TRUE(until(atRest, 15000));
+  TEST_ASSERT_TRUE(saysDown());
+}
+
+// The same reading with the fan up: switched on raised, a loose lower wire makes contact as the lift
+// starts to rise and opens again near there on the way down.
+static void test_a_loose_wire_near_where_it_was_switched_on_is_no_bottom() {
+  world.height = 1500;
+  world.lowerWire = World::Wire::OFF;
+  boot();
+  console("home");
+  TEST_ASSERT_TRUE(until([] { return height() > 1600; }, 20000));
+  world.lowerWire = World::Wire::GOOD;
+  TEST_ASSERT_TRUE(until([] { return drive() < 0 && height() < 1650; }, 20000));
+  world.lowerWire = World::Wire::OFF;
+  TEST_ASSERT_TRUE(until(atRest, 200));
+  assertError("Homing travel ");
+  TEST_ASSERT_FALSE(saysDown());
+  lowerInVain();
+}
+
+// A travel a little under the least that homing accepts: homing refuses it, but the lift is down on
+// its switch and says so, or the panel above it could not close.
+static void test_a_travel_just_too_short_still_lands() {
+  world.travel = 2650;
+  boot();
+  console("home");
+  TEST_ASSERT_TRUE(until(atRest, 30000));
+  assertError("Homing travel ");
+  run(300);
+  TEST_ASSERT_TRUE(onLowerSwitch());
+  console("clear");
+  console("down");
+  run(300);
+  TEST_ASSERT_EQUAL(IDLE, state());
+  TEST_ASSERT_TRUE(saysDown());
 }
 
 // ... nor where the wire comes off on the way up, homing or homed, however soon somebody presses STOP
@@ -421,8 +492,9 @@ static void test_a_homing_stopped_on_its_way_down_is_no_landing() {
   TEST_ASSERT_FALSE_MESSAGE(saysDown(), pair());
   console("down");
   run(300);
-  assertError("Lower switch still pressed - check its plug");
+  if (switchedOnAt == 0) assertError("Lower switch still pressed - check its plug");
   TEST_ASSERT_FALSE_MESSAGE(saysDown(), pair());
+  TEST_ASSERT_TRUE(stillAndOff());
 }
 
 // Every trip that does not reach the bottom takes the counts a little further below the true height
@@ -438,6 +510,18 @@ static void test_trips_to_the_top_do_not_wear_the_height_away() {
   world.lowerWire = World::Wire::OFF;
   run(300);
   TEST_ASSERT_FALSE(saysDown());
+}
+
+// Nor may the counts add up to a height that isn't there, should they ever drift the other way
+static void test_trips_onto_the_switch_do_not_add_up_to_a_height() {
+  world.countsUp = 1.01;
+  boot();
+  homeLift();
+  for (int trip = 0; trip < 20; trip++) {
+    for (const char* move : {"up", "down"}) { console(move); TEST_ASSERT_TRUE(until(atRest, 15000)); }
+    TEST_ASSERT_TRUE(onLowerSwitch());
+    TEST_ASSERT_TRUE(saysDown());
+  }
 }
 
 // The wire comes off on the way down. The lift stops there and doesn't call itself down. Was it only
@@ -1047,7 +1131,8 @@ void runMotionTests() {
   RUN_FRESH(test_homing_past_a_dead_upper_switch_ends_on_the_end_stop);
   for (int at : {0, 1500, 2600}) {
     switchedOnAt = at;
-    for (wireOffAt = 2800; wireOffAt >= 300; wireOffAt -= 500) RUN_FRESH(test_homing_refuses_a_bottom_part_way_up);
+    // Switched on raised, it knows the bottom to within about 450 counts only (docs/SERIAL_COMMANDS.md)
+    for (wireOffAt = 2800; wireOffAt >= (at ? 800 : 300); wireOffAt -= 500) RUN_FRESH(test_homing_refuses_a_bottom_part_way_up);
     for (wireOffAt = 2700; wireOffAt >= 500; wireOffAt -= 1100) RUN_FRESH(test_a_homing_stopped_on_its_way_down_is_no_landing);
     RUN_FRESH(test_on_ordinary_evenings_the_answer_is_the_switch);
   }
@@ -1055,6 +1140,10 @@ void runMotionTests() {
   wireOffAt = 430;   // risen from its lowest place, it knows its height better than "homing came from the top"
   RUN_FRESH(test_a_homing_stopped_on_its_way_down_is_no_landing);
   RUN_FRESH(test_trips_to_the_top_do_not_wear_the_height_away);
+  RUN_FRESH(test_trips_onto_the_switch_do_not_add_up_to_a_height);
+  RUN_FRESH(test_after_a_false_top_a_raise_homes_it_again);
+  RUN_FRESH(test_a_loose_wire_near_where_it_was_switched_on_is_no_bottom);
+  RUN_FRESH(test_a_travel_just_too_short_still_lands);
   for (int at : {0, 2600}) {
     switchedOnAt = at;
     for (bool homed : {false, true}) {
