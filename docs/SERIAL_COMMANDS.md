@@ -80,10 +80,13 @@ Motion (silent):
                     1.0.3 allowed 40 counts, which normal descents overran
                     ("The counting drift" below)
     #HLS            STOP now; also cuts holofan power (fail-safe). Handled
-                    ahead of any queued command; moves (U, D, H, G) still
-                    queued when it is handled are discarded. A WCB's retry
-                    of a #HLS already acted on is ignored. An ERROR stays
-                    an ERROR after #HLS (only #HLX clears it).
+                    ahead of any queued command; moves (U, D, H, G) that
+                    arrived before it and are still queued are discarded.
+                    Lines sent after it run, however close behind it
+                    (#HLS^#HLD stops and lowers: 1.1.1; before, a move less
+                    than about 10 ms behind it was discarded as well). A
+                    WCB's retry of a #HLS already acted on is ignored. An
+                    ERROR stays an ERROR after #HLS (only #HLX clears it).
     #HLH            run homing. A travel between the switches of less than
                     2,700 counts ends in ERROR (1.1.1,
                     error=Homing_travel_<n>_too_short_-_check_both_limit_switches):

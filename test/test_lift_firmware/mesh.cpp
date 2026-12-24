@@ -60,6 +60,64 @@ static void test_a_mesh_stop_drops_the_moves_queued_before_it() {
   TEST_ASSERT_LESS_THAN(100, height());
 }
 
+// What comes after the stop is meant to run, however close behind it
+static void test_a_move_right_after_a_mesh_stop_runs() {
+  Wcb wcb(1);
+  bootWithMesh(wcb);
+  wcb.say("#HLU");
+  TEST_ASSERT_TRUE(until([] { return state() == MANUAL_UP; }, 500));
+  TEST_ASSERT_TRUE(until(atRest, 15000));
+  wcb.say("#HLG1500");
+  run(400);
+  wcb.say("#HLH");      // before the stop: dropped
+  wcb.say("#HLS");
+  wcb.say("#HLD");
+  TEST_ASSERT_TRUE(until([] { return state() == MANUAL_DOWN; }, 100));
+  TEST_ASSERT_TRUE(until(atRest, 15000));
+  TEST_ASSERT_EQUAL(IDLE, state());
+  TEST_ASSERT_TRUE(onLowerSwitch());
+  TEST_ASSERT_TRUE(motion.isHomed());
+}
+
+static void test_the_last_of_two_mesh_stops_counts() {
+  Wcb wcb(1), other(2);
+  bootWithMesh(wcb);
+  wcb.say("#HLS");
+  wcb.say("#HLH");
+  other.say("#HLS");
+  run(1000);
+  TEST_ASSERT_EQUAL(STOPPED, state());
+  TEST_ASSERT_LESS_THAN(100, height());
+  TEST_ASSERT_TRUE_MESSAGE(motion.isHomed(), "the #HLH before the last stop ran");
+}
+
+// The second stop finds the lift's 8 places taken: it is not queued, so nobody can tell which moves
+// came before it. None runs.
+static void test_a_mesh_stop_that_was_not_queued_drops_every_move() {
+  Wcb wcb(1), other(2);
+  bootWithMesh(wcb);
+  wcb.say("#HLS");
+  wcb.say("#HLU");
+  for (int i = 0; i < 3; i++) { wcb.say("#HLP"); other.say("#HLP"); }
+  other.say("#HLS");
+  run(300);
+  TEST_ASSERT_EQUAL(STOPPED, state());
+  TEST_ASSERT_LESS_THAN(100, height());
+}
+
+// The guard node stops the lift and asks for the next rise in one breath
+static void test_a_permission_asked_for_right_after_a_stop_holds() {
+  Wcb guard(2);
+  bootWithMesh(guard);
+  guard.say("#HLAG2");
+  run(100);
+  guard.say("#HLS");
+  guard.say("#HLA7,60,p,@");
+  TEST_ASSERT_TRUE(until([&] { return guard.last("@V,p,") == "@V,p,1"; }, 500));
+  guard.say("#HLU");
+  TEST_ASSERT_TRUE(until([] { return state() == MANUAL_UP; }, 500));
+}
+
 // The lift buffers 8 frames. A stop that finds them all taken is not queued, but it still stops.
 static void test_a_mesh_stop_gets_through_a_full_queue() {
   Wcb wcb(1), other(2), third(3);
@@ -168,6 +226,10 @@ void runMeshTests() {
   RUN_FRESH(test_mesh_lines_move_the_lift);
   RUN_FRESH(test_a_mesh_stop_cuts_the_motor_and_the_fan_at_once);
   RUN_FRESH(test_a_mesh_stop_drops_the_moves_queued_before_it);
+  RUN_FRESH(test_a_move_right_after_a_mesh_stop_runs);
+  RUN_FRESH(test_the_last_of_two_mesh_stops_counts);
+  RUN_FRESH(test_a_mesh_stop_that_was_not_queued_drops_every_move);
+  RUN_FRESH(test_a_permission_asked_for_right_after_a_stop_holds);
   RUN_FRESH(test_a_mesh_stop_gets_through_a_full_queue);
   RUN_FRESH(test_the_mesh_cannot_move_a_lift_in_error);
   RUN_FRESH(test_the_answers_say_where_the_lift_is);

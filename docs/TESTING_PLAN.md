@@ -482,3 +482,10 @@ and locked open first):
     R8    homed, resting on the lower switch: disable,  ERROR "Motor stalled" about 0.5 s after
           then goto 2000 typed again and again, twice   the first goto, however often it is
           a second or faster                            repeated; clear, enable
+
+Through a WCB (on the droid: anything on the lift's path opened and locked
+open first, and the guard node asked for permission if the guard is on):
+
+    STEP  SEND                                          EXPECT
+    ----  --------------------------------------------  ---------------------------------------
+    R9    while it rises: ;w15,#HLS^;w15,#HLD           it stops, then lowers onto its switch

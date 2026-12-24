@@ -51,6 +51,7 @@ static std::atomic<bool>  s_stop{false};
 // The senders of the early #HLS lines behind s_stop, one bit each (bit 31 for
 // any id above 30). Written on the radio task before s_stop.
 static std::atomic<uint32_t> s_stopFrom{0};
+static std::atomic<uint32_t> s_stopCount{0};   // how many they were, written as s_stopFrom is
 static char               s_slot[17] = "?";
 static GuardPrefs         s_guardStore;
 static lift::LiftGuard    s_guard(s_guardStore);
@@ -315,6 +316,7 @@ static void dispatchMesh(uint8_t sender, char* raw) {
 static void onPeek(void*, uint8_t sender, const char* cmd) {
   if (!lift::isStopLine(cmd)) return;
   s_stopFrom.fetch_or(1u << (sender < 31 ? sender : 31), std::memory_order_relaxed);
+  s_stopCount.fetch_add(1, std::memory_order_relaxed);
   s_stop.store(true, std::memory_order_release);
 }
 
@@ -372,6 +374,7 @@ void holoMeshSetup() {
 
 static bool s_purgeMoves = false;   // a mesh #HLS fired: discard moves queued before it
 static uint32_t s_purgeFrom = 0;    // their senders, ended again after the purge (loop task only)
+static uint32_t s_purgeStops = 0;   // how many #HLS fired
 
 void holoGuardEnd(uint8_t sender) { s_guard.endFrom(sender, millis()); }
 
@@ -420,6 +423,7 @@ bool holoMeshTakeStop() {
     uint32_t mask = s_stopFrom.exchange(0);   // after the flag: every bit behind it has landed
     s_purgeMoves = true;
     s_purgeFrom |= mask;
+    s_purgeStops += s_stopCount.exchange(0);
     endStops(mask);
   }
   return stop;
@@ -478,22 +482,36 @@ void holoMeshLoop() {
   char line[wcb::COMMAND_FIELD + 1];
   if (s_purgeMoves) {
     s_purgeMoves = false;
-    for (size_t i = 0; i < wcb::WcbNode::CMD_QUEUE_N && s_maint.state() == maint::State::MESH &&
-                       s_node.popCommand(sender, line, sizeof(line)); i++) {
-      char* norm = lift::normalizeLine(line);
+    // The #HLS was acted on ahead of the lines queued before it. The moves among those are dropped;
+    // what came after the #HLS runs, as it would have a pass later. The queue holds the #HLS too,
+    // unless it found no room: then nobody can tell what came before it, and no move runs.
+    static struct { uint8_t sender; char line[wcb::COMMAND_FIELD + 1]; } queued[wcb::WcbNode::CMD_QUEUE_N];
+    size_t n = 0, before = 0;               // `before`: the lines up to the last #HLS, and it
+    uint32_t stops = 0;
+    while (n < wcb::WcbNode::CMD_QUEUE_N && s_node.popCommand(queued[n].sender, queued[n].line, sizeof(queued[n].line))) {
+      n++;
+      if (lift::isStopLine(queued[n - 1].line)) { stops++; before = n; }
+    }
+    if (stops < s_purgeStops) before = n;
+    s_purgeStops = 0;
+    for (size_t i = 0; i < before && s_maint.state() == maint::State::MESH; i++) {
+      char* norm = lift::normalizeLine(queued[i].line);
       lift::LiftCmd lc;
       if (lift::parseLift(norm, lc) && lift::isMotionStart(lc.cmd)) {
         Console.printf("[mesh] dropped %s queued before #HLS\n", norm);
-        if (lc.cmd == lift::Cmd::DOWN) holoGuardEnd(sender);   // not run, still a down from its sender
+        if (lc.cmd == lift::Cmd::DOWN) holoGuardEnd(queued[i].sender);   // not run, still a down from its sender
         continue;
       }
-      dispatchMesh(sender, line);
+      dispatchMesh(queued[i].sender, norm);
     }
     // Each STOP's end once more, with its sender: a guard-node #HLQD queued
     // before the STOP and drained above clears the foreign stop, and the
     // queued #HLS copy that would set it again may have been lost to a full queue.
     endStops(s_purgeFrom);
     s_purgeFrom = 0;
+    for (size_t i = before; i < n && s_maint.state() == maint::State::MESH; i++) {
+      dispatchMesh(queued[i].sender, queued[i].line);
+    }
   }
   for (int i = 0; i < 4 && s_maint.state() == maint::State::MESH && s_node.popCommand(sender, line, sizeof(line)); i++) {
     dispatchMesh(sender, line);

@@ -210,7 +210,7 @@ class HoloMeshGuard(unittest.TestCase):
         drained, after = braced(purge, for_at.end())
         down = drained.find("Cmd::DOWN")
         self.assertGreaterEqual(down, 0, "the purge does not single out a dropped #HLD")
-        self.assertRegex(drained[down:], r"holoGuardEnd\(\s*sender\s*\)")
+        self.assertRegex(drained[down:], r"holoGuardEnd\(\s*queued\[i\]\.sender\s*\)")
         rest = purge[after:]
         again = rest.find("endStops(s_purgeFrom)")
         self.assertGreaterEqual(again, 0, "no end after the purge with each STOP's sender")
