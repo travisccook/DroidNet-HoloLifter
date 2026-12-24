@@ -267,10 +267,9 @@ Over USB (`hl` prints the answer instead of sending it):
           switch (stop while lowering), then
           hl #HLQDliftdown
     D12   homed, raised and still: unplug the lower     lower=1 and, since 1.1.1,
-          switch, then limits and hl #HLQDliftdown;     ;V,liftdown,0 (before: 1, as on a lift
-          unplug the upper one too, the same again;     that is not homed; docs/
-          plug both back in                             SERIAL_COMMANDS.md); both unplugged:
-                                                        ;V,liftdown,0
+          switch, then limits and hl #HLQDliftdown;     ;V,liftdown,0 (before: 1); both
+          unplug the upper one too, the same again;     unplugged: ;V,liftdown,0
+          plug both back in
     D13   optional, lift out of the droid, hand on      stops in ERROR "Lower switch did not
           the power: homed, mid-travel, jumper the      trigger - check lower switch" just
           lower switch's signal (GPIO 27) to GND so     below pos -40. If the lift reaches its end

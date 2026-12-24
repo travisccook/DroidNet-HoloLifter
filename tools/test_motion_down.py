@@ -138,7 +138,7 @@ class LandingRezeroes(unittest.TestCase):
         cls.set_state = function_body(cls.code, "MotionController::setState") or ""
 
     def test_a_homed_landing_rezeroes_before_going_idle(self):
-        # un-homed, the 1.0.3 zeroing stays (it zeroes wherever the switch stops it)
+        # un-homed, the 1.0.3 zeroing stays (1.1.1: not where the switch is in doubt)
         m = re.search(r"if\s*\(\s*!\s*homed\s*\)\s*\{", self.landing)
         self.assertIsNotNone(m)
         after = self.landing[m.start() + len(braced_block(self.landing, m.start())):]

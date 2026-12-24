@@ -387,7 +387,10 @@ static void test_homing_refuses_a_bottom_part_way_up() {
 // ... nor where the wire comes off on the way up, homing or homed, however soon somebody presses STOP
 static bool homedFirst = false;
 static void test_a_wire_that_comes_off_on_the_way_up_is_no_landing() {
+  world.height = switchedOnAt;
   boot();
+  console("down");   // switched on raised, it learns here where its lowest place is
+  TEST_ASSERT_TRUE(until(atRest, 15000));
   if (homedFirst) homeLift();
   console("up");
   TEST_ASSERT_TRUE(until([] { return height() > wireOffAt; }, 20000));
@@ -420,6 +423,21 @@ static void test_a_homing_stopped_on_its_way_down_is_no_landing() {
   run(300);
   assertError("Lower switch still pressed - check its plug");
   TEST_ASSERT_FALSE_MESSAGE(saysDown(), pair());
+}
+
+// Every trip that does not reach the bottom takes the counts a little further below the true height
+// (up moves count less than down moves on the lift). The upper switch sets them right.
+static void test_trips_to_the_top_do_not_wear_the_height_away() {
+  world.countsUp = 0.976;
+  boot();
+  homeLift();
+  for (int trip = 0; trip < 60; trip++) {
+    for (const char* move : {"up", "goto 1500"}) { console(move); TEST_ASSERT_TRUE(until(atRest, 15000)); }
+  }
+  TEST_ASSERT_TRUE(printed("re-anchored"));
+  world.lowerWire = World::Wire::OFF;
+  run(300);
+  TEST_ASSERT_FALSE(saysDown());
 }
 
 // The wire comes off on the way down. The lift stops there and doesn't call itself down. Was it only
@@ -1034,9 +1052,15 @@ void runMotionTests() {
     RUN_FRESH(test_on_ordinary_evenings_the_answer_is_the_switch);
   }
   switchedOnAt = 0;
-  for (bool homed : {false, true}) {
-    homedFirst = homed;
-    for (wireOffAt = 300; wireOffAt < 2800; wireOffAt += 800) RUN_FRESH(test_a_wire_that_comes_off_on_the_way_up_is_no_landing);
+  wireOffAt = 430;   // risen from its lowest place, it knows its height better than "homing came from the top"
+  RUN_FRESH(test_a_homing_stopped_on_its_way_down_is_no_landing);
+  RUN_FRESH(test_trips_to_the_top_do_not_wear_the_height_away);
+  for (int at : {0, 2600}) {
+    switchedOnAt = at;
+    for (bool homed : {false, true}) {
+      homedFirst = homed;
+      for (wireOffAt = 300; wireOffAt < 2800; wireOffAt += 800) RUN_FRESH(test_a_wire_that_comes_off_on_the_way_up_is_no_landing);
+    }
   }
   RUN_FRESH(test_a_lower_wire_that_comes_off_on_the_way_down);
   RUN_FRESH(test_homing_refuses_a_top_part_way_up);

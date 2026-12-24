@@ -103,8 +103,8 @@ static lift::Status snapshot() {
 }
 
 // What #HLQD and the guard's close-ask answer from. A panel closes over the fan on a 1, so a
-// lower switch that reads pressed where the lift cannot be down (its plug or a wire is off)
-// counts as open here. #HLQ and #HLL keep showing what the switch reads.
+// lower switch that reads pressed counts as open here while the lift has no reason to believe it
+// (its plug or a wire is off, wherever the lift is). #HLQ and #HLL keep showing what it reads.
 static lift::Status believed() {
   lift::Status s = snapshot();
   if (motion.lowerSwitchDoubtful()) s.lower = false;
