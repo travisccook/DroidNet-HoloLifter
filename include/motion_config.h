@@ -22,7 +22,7 @@
 #define SOFT_LIMIT_MARGIN_MIN 40         // Smallest margin accepted (#HLM, flash); largest is travel/2
 #define SOFT_LIMIT_MARGIN_MAX_UNHOMED 500  // Largest margin accepted before homing (travel unknown)
 
-// Motor supervision: SCMD I2C writes are not checked, so re-send them
+// Motor supervision: a write to the SCMD over I2C can be lost, so re-send them
 #define MOTOR_REFRESH_MS     150         // Re-send the drive (moving) or the stop (at rest) this often
 #define REST_DRIFT_COUNTS    5           // At rest, re-send stop at once if the encoder moves more than this
 #define MOTOR_FAILSAFE_MS    500         // The driver stops the motor by itself after hearing nothing for this long (1.1.1);

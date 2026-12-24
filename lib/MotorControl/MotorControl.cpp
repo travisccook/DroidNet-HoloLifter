@@ -11,7 +11,8 @@
  * Constructor
  */
 MotorControl::MotorControl(uint8_t address)
-    : i2cAddress(address), currentSpeed(0), lastWriteMs(0), initialized(false), wantEnabled(true), heldOff(false) {
+    : i2cAddress(address), currentSpeed(0), lastWriteMs(0), lastTakenMs(0), answers(false),
+      initialized(false), wantEnabled(true), heldOff(false) {
 }
 
 /**
@@ -71,16 +72,16 @@ bool MotorControl::begin() {
  * The driver's outputs on, its failsafe first
  */
 void MotorControl::switchOn() {
-    // The SCMD keeps driving what it was last told, and nobody checks that a
-    // stop arrives (SCMD::writeRegister ignores endTransmission()). FSAFE_TIME
-    // makes it stop the motor by itself (drive 0x80) after that long without
-    // a byte from us: a broken I2C wire, or a firmware that hangs. In 10 ms
-    // steps, 0 = off, which is what every power-up of the driver leaves; what
-    // happens on a timeout is FSAFE_CTRL's power-up value (drive kill, I2C
-    // ports restarted). The outputs stay enabled, and the next drive we send
-    // is taken as usual: MotionController::checkFailsafe() ends the move before
-    // that. From SparkFun's driver firmware and its library's
-    // Run-timeDiagnostics example, not yet tried on the lift.
+    // The SCMD keeps driving what it was last told, so a stop that does not
+    // reach it stops nothing. FSAFE_TIME makes it stop the motor by itself
+    // (drive 0x80) after that long without a byte from us: a broken I2C wire,
+    // or a firmware that hangs. In 10 ms steps, 0 = off, which is what every
+    // power-up of the driver leaves; what happens on a timeout is FSAFE_CTRL's
+    // power-up value (drive kill, I2C ports restarted). The outputs stay
+    // enabled, and the next drive we send is taken as usual, so
+    // MotionController::checkFailsafe() ends the move before that. From
+    // SparkFun's driver firmware and its library's Run-timeDiagnostics
+    // example, not yet tried on the lift.
     // The drive or the stop is sent at least every MOTOR_REFRESH_MS, moving
     // or not; the longest pass of loop() measured on the lift was 49 ms.
     static_assert(MOTOR_FAILSAFE_MS >= 3 * MOTOR_REFRESH_MS, "two lost refreshes must not stop a move");
@@ -123,8 +124,8 @@ void MotorControl::setSpeed(int16_t speed) {
     speed = constrain(speed, -MOTOR_MAX_SPEED, MOTOR_MAX_SPEED);
 
     // Called every loop: write I2C when the speed/direction changes, and
-    // re-send an unchanged one every MOTOR_REFRESH_MS (SCMD::writeRegister
-    // ignores endTransmission(), so a lost write would otherwise stick).
+    // re-send an unchanged one every MOTOR_REFRESH_MS (a lost write would
+    // otherwise stick).
     // Every path that zeroes currentSpeed (stop/begin) writes 0 first.
     if (!motionprofile::driveWriteDue(currentSpeed, speed, millis() - lastWriteMs, MOTOR_REFRESH_MS)) {
         return;
@@ -138,10 +139,29 @@ void MotorControl::setSpeed(int16_t speed) {
     uint8_t direction;
     speedToLevelAndDirection(speed, level, direction);
 
-    // Set motor drive (Motor 0 = Channel A). The time first: were this write
-    // to hang, the driver has heard nothing meanwhile (sinceWriteMs())
+    // Set motor drive (Motor 0 = Channel A)
+    writeDrive(direction, level);
+}
+
+/**
+ * Motor 0's drive: the same bytes as SCMD::setDrive(0, direction, level), which
+ * does not say whether the driver took them
+ */
+void MotorControl::writeDrive(uint8_t direction, uint8_t level) {
+    // The time first: were this write to hang, the driver has heard nothing meanwhile
     lastWriteMs = millis();
-    motorDriver.setDrive(0, direction, level);
+    level /= 2;   // 0x80 = no drive, up to 127 steps either way
+    Wire.beginTransmission(i2cAddress);
+    Wire.write((uint8_t)SCMD_MA_DRIVE);
+    Wire.write((uint8_t)(direction ? 0x80 + level : 0x80 - level));
+    bool taken = (Wire.endTransmission() == 0);
+
+    // An answer that has never been seen is no sign of a broken wire: then
+    // only the time of our own writes counts
+    answers = answers || taken;
+    if (taken || !answers) {
+        lastTakenMs = lastWriteMs;
+    }
 }
 
 /**
@@ -154,8 +174,7 @@ void MotorControl::stop() {
 
     bool wasMoving = (currentSpeed != 0);
     currentSpeed = 0;
-    lastWriteMs = millis();
-    motorDriver.setDrive(0, 0, 0);
+    writeDrive(0, 0);
 
 #if DEBUG_MOTOR
     // Quiet when re-sending a stop at rest (MotionController does it every MOTOR_REFRESH_MS)
@@ -167,6 +186,10 @@ void MotorControl::stop() {
 
 uint32_t MotorControl::sinceWriteMs() const {
     return millis() - lastWriteMs;
+}
+
+uint32_t MotorControl::sinceTakenMs() const {
+    return millis() - lastTakenMs;
 }
 
 /**

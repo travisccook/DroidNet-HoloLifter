@@ -84,6 +84,7 @@ struct World {
   Driver  driver;
   Bus     bus = Bus::GOOD;
   int     loseWrites = 0;   // the next writes the driver never gets
+  bool    mute = false;     // the driver takes every write, but Wire says that it did not
   uint8_t garbage = 0;      // what SCMD::readRegister() returns when no byte came: it is not set
 
   // ---- pins (config.h: switches 14 and 27, relay 4) ----

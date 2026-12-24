@@ -337,7 +337,7 @@ private:
     void enterErrorState(const char* message);
     bool checkWiring();  // Both switches triggered -> ERROR; true if faulted
     bool checkFailsafe();  // The driver's failsafe has stopped the motor in a move, since this firmware
-                           // froze -> ERROR; true if faulted (1.1.1)
+                           // froze or the I2C bus is down -> ERROR; true if faulted (1.1.1)
     void cancelPendingMoves();  // Drop moves queued behind homing (stop/error/home)
     void applyMargin(int32_t margin);  // Set margin; if homed, move the soft limits with it
     void dropHoming();  // Not homed any more: the travel and both switch positions are forgotten

@@ -19,7 +19,7 @@ class TwoWire {
     world.driver.quietMs = 0;
     if (!tx_.empty()) pointer_ = tx_[0];
     if (tx_.size() > 1) world.driver.write(tx_[0], tx_[1]);
-    return 0;
+    return world.mute ? 4 : 0;
   }
   // The bytes that came: 1, or 0 with nobody answering
   size_t requestFrom(uint8_t address, size_t) {

@@ -536,6 +536,11 @@ and locked open first):
     R7    clear, down; then pull the Qwiic plug, put    the lift rises: a move switches a
           it back in, and up                            restarted driver on again (before:
                                                         "Motor stalled" until `enable`)
+    R7a   up, and half way pull the Qwiic plug; put     the motor stops at once, and ERROR
+          it back in; clear, down                       "Motor driver does not answer - check
+                                                        its I2C wiring" within about 0.5 s;
+                                                        nothing moves when the plug goes back
+                                                        in; the last down lands on the switch
     R8    homed, resting on the lower switch: disable,  ERROR "Motor stalled" about 0.5 s after
           then goto 2000 typed again and again, twice   the first goto, however often it is
           a second or faster                            repeated; clear, enable

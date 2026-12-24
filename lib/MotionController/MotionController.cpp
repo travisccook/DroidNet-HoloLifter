@@ -599,9 +599,9 @@ void MotionController::handleIdle() {
 }
 
 void MotionController::superviseRest() {
-    // A stop sent over I2C can be lost (SCMD::writeRegister does not check
-    // endTransmission), so re-send it every MOTOR_REFRESH_MS, and at once if
-    // the lift moves or a limit switch triggers while it should be at rest
+    // A stop sent over I2C can be lost, so re-send it every MOTOR_REFRESH_MS,
+    // and at once if the lift moves or a limit switch triggers while it should
+    // be at rest
     int32_t pos = ENCODER_READ(encoder);
     bool upper = upperLimit.isTriggered();
     bool lower = lowerLimit.isTriggered();
@@ -1101,10 +1101,12 @@ bool MotionController::checkFailsafe() {
     // stop: DroidNet's show repeats its #HLD twice a second, which a stopped
     // lift obeys, while ERROR waits for somebody to press Clear. 20 ms early,
     // as the driver counts steps of 10 ms by its own clock
-    if (!isMoving() || motor.sinceWriteMs() < MOTOR_FAILSAFE_MS - 20) {
+    const uint32_t silence = MOTOR_FAILSAFE_MS - 20;
+    if (!isMoving() || motor.sinceTakenMs() < silence) {
         return false;
     }
-    enterErrorState("Firmware froze for a moment - move ended");
+    enterErrorState(motor.sinceWriteMs() >= silence ? "Firmware froze for a moment - move ended"
+                                                    : "Motor driver does not answer - check its I2C wiring");
     return true;
 }
 

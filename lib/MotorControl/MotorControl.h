@@ -88,10 +88,12 @@ public:
     bool maintDisableConfirmed();
 
     /**
-     * How long ago a drive or a stop was last sent to the driver (ms). From
-     * MOTOR_FAILSAFE_MS on, the driver has stopped the motor by itself
+     * How long ago a drive or a stop was last sent to the driver, and how
+     * long ago it last took one (ms). When it has taken none for
+     * MOTOR_FAILSAFE_MS, it has stopped the motor by itself
      */
     uint32_t sinceWriteMs() const;
+    uint32_t sinceTakenMs() const;
 
     /**
      * Get motor driver ID (for diagnostics)
@@ -104,6 +106,8 @@ private:
     uint8_t i2cAddress;         // I2C address
     int16_t currentSpeed;       // Current speed setting (last written)
     uint32_t lastWriteMs;       // millis() of the last drive write (for the refresh and sinceWriteMs())
+    uint32_t lastTakenMs;       // millis() of the last one the driver took
+    bool answers;               // The driver has been seen to take a write
     bool initialized;           // Initialization flag
     bool wantEnabled;           // enable()/disable() as last asked by the user
     bool heldOff;               // maintDisable() until maintRestore(): no move switches the driver on
@@ -112,6 +116,11 @@ private:
      * The driver's outputs on, with its failsafe set
      */
     void switchOn();
+
+    /**
+     * Send motor 0's drive, and note whether the driver took it
+     */
+    void writeDrive(uint8_t direction, uint8_t level);
 
     /**
      * One register, or -1 if the driver did not answer

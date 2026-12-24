@@ -675,15 +675,113 @@ static void test_a_motor_the_lift_can_no_longer_reach_stops_by_itself() {
       TEST_ASSERT_NOT_EQUAL(0, drive());
       world.bus = fault;
       TEST_ASSERT_TRUE_MESSAGE(until([] { return drive() == 0; }, MOTOR_FAILSAFE_MS + 60), move);
-      TEST_ASSERT_TRUE_MESSAGE(until([] { return state() == ERROR; }, 2000), move);
+      TEST_ASSERT_TRUE_MESSAGE(until([] { return state() == ERROR; }, 100), move);
       run(3000);
-      assertError("Motor stalled");
+      assertError("Motor driver does not answer");
       world.bus = World::Bus::GOOD;
       run(300);
       TEST_ASSERT_TRUE(stillAndOff());
       console("clear");
     }
   }
+}
+
+// A wire that is broken for a moment. If the driver has stopped the motor meanwhile, the move does not
+// go on when the wire holds again. Shorter outages change nothing.
+static void test_a_move_never_goes_on_after_an_outage_of_the_bus() {
+  boot();
+  homeLift();
+  int went = 0, ended = 0;
+  for (World::Bus fault : {World::Bus::SILENT, World::Bus::STUCK}) {
+    for (const char* move : {"up", "goto 900", "goto 2100", "down"}) {
+      for (uint32_t ms = 60; ms < 1300; ms += 60) {
+        std::string what = std::string(move) + ", " + std::to_string(ms) + " ms";
+        console(strcmp(move, "up") == 0 || strcmp(move, "goto 2100") == 0 ? "down" : "up");
+        TEST_ASSERT_TRUE(until(atRest, 15000));
+        console(move);
+        run(600);
+        world.driver.reg[Driver::FSAFE_FAULTS] = 0;
+        world.bus = fault;
+        run(ms);
+        world.bus = World::Bus::GOOD;
+        bool stopped = world.driver.reg[Driver::FSAFE_FAULTS] != 0;
+        if (stopped) {
+          run(100);   // the platform coasts to rest
+          int stood = height();
+          run(2000);
+          assertError("Motor driver does not answer");
+          TEST_ASSERT_INT_WITHIN_MESSAGE(1, stood, height(), what.c_str());
+          ended++;
+        } else {
+          TEST_ASSERT_TRUE_MESSAGE(until(atRest, 15000), what.c_str());
+          if (ms <= 300) TEST_ASSERT_EQUAL_MESSAGE(IDLE, state(), what.c_str());
+          went += state() == IDLE;
+        }
+        console("clear");
+      }
+    }
+  }
+  TEST_ASSERT_GREATER_THAN(40, went);
+  TEST_ASSERT_GREATER_THAN(80, ended);
+}
+
+static void test_a_move_with_a_dead_bus_ends_before_it_starts() {
+  boot();
+  homeLift();
+  for (World::Bus fault : {World::Bus::SILENT, World::Bus::STUCK}) {
+    world.bus = fault;
+    run(3000);
+    TEST_ASSERT_EQUAL(IDLE, state());
+    int stood = height();
+    console("up");
+    run(100);
+    assertError("Motor driver does not answer");
+    world.bus = World::Bus::GOOD;
+    run(1000);
+    TEST_ASSERT_EQUAL(stood, height());
+    console("clear");
+    console("up");
+    run(1000);
+    TEST_ASSERT_GREATER_THAN(stood + 200, height());
+    console("down");
+    TEST_ASSERT_TRUE(until(atRest, 15000));
+    TEST_ASSERT_EQUAL_MESSAGE(IDLE, state(), motion.getErrorMessage());
+  }
+}
+
+// Before 1.1.1 nobody looked at whether the driver takes a write. Should Wire always say no, although
+// the driver hears everything, the lift moves as it did then.
+static void test_a_driver_that_is_never_heard_to_answer_still_moves_the_lift() {
+  world.mute = true;
+  boot();
+  homeLift();
+  for (const char* move : {"up", "goto 900", "down"}) {
+    console(move);
+    TEST_ASSERT_TRUE(until(atRest, 15000));
+    TEST_ASSERT_EQUAL_MESSAGE(IDLE, state(), motion.getErrorMessage());
+  }
+  TEST_ASSERT_TRUE(onLowerSwitch());
+  console("up");
+  run(700);
+  world.run(MOTOR_FAILSAFE_MS + 100);
+  run(1000);
+  assertError("Firmware froze");
+}
+
+// Every speed reaches the driver as its own library sends it
+static void test_the_drive_is_the_one_the_library_sends() {
+  boot();
+  SCMD library;
+  library.settings.I2CAddress = 0x5D;
+  for (int speed = -MOTOR_MAX_SPEED; speed <= MOTOR_MAX_SPEED; speed++) {
+    library.setDrive(0, speed < 0, (uint8_t)abs(speed));
+    uint8_t want = world.driver.reg[Driver::MA_DRIVE];
+    motor.stop();
+    TEST_ASSERT_EQUAL(0x80, world.driver.reg[Driver::MA_DRIVE]);
+    motor.setSpeed(speed);
+    TEST_ASSERT_EQUAL_MESSAGE(want, world.driver.reg[Driver::MA_DRIVE], std::to_string(speed).c_str());
+  }
+  motor.stop();
 }
 
 static void test_a_firmware_that_hangs_leaves_no_motor_running() {
@@ -953,6 +1051,10 @@ void runMotionTests() {
   RUN_FRESH(test_every_other_move_has_a_time_limit);
   RUN_FRESH(test_no_motor_driver_is_an_error_that_stays);
   RUN_FRESH(test_a_motor_the_lift_can_no_longer_reach_stops_by_itself);
+  RUN_FRESH(test_a_move_never_goes_on_after_an_outage_of_the_bus);
+  RUN_FRESH(test_a_move_with_a_dead_bus_ends_before_it_starts);
+  RUN_FRESH(test_a_driver_that_is_never_heard_to_answer_still_moves_the_lift);
+  RUN_FRESH(test_the_drive_is_the_one_the_library_sends);
   RUN_FRESH(test_a_firmware_that_hangs_leaves_no_motor_running);
   RUN_FRESH(test_the_failsafe_never_cuts_into_a_move);
   for (Frozen f : std::vector<Frozen>{{"down", "up", 700, 700}, {"up", "down", 700, 700}, {"down", "goto 2000", 700, 700},
