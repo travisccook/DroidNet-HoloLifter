@@ -1,4 +1,5 @@
 // Lines over the WCB mesh: what they do to the lift, and what it answers.
+#include <WebServer.h>
 #include "harness.h"
 
 // Boots on the mesh with a WCB on it, and homes.
@@ -222,6 +223,79 @@ static void test_the_usb_bench_command_runs_mesh_lines() {
   TEST_ASSERT_EQUAL(STOPPED, state());
 }
 
+// ---- the radio ------------------------------------------------------------------------
+
+static void test_a_radio_that_fails_at_power_up_is_tried_again() {
+  configureMesh();
+  world.espNowFailures = 2;
+  Wcb wcb(1);
+  boot();
+  TEST_ASSERT_NULL(world.toLift);
+  TEST_ASSERT_TRUE(until([] { return world.toLift != nullptr; }, 15000));
+  TEST_ASSERT_NOT_EQUAL(0, wcb.ask("#HLQ", "#HL:STATUS").size());
+  wcb.say("#HLD");
+  TEST_ASSERT_TRUE(until([] { return state() == MANUAL_DOWN || onLowerSwitch(); }, 500));
+}
+
+// Starting the radio takes the loop's time: never while the lift moves
+static void test_the_radio_is_not_tried_while_the_lift_moves() {
+  configureMesh();
+  world.espNowFailures = 1000;
+  boot();
+  run(12000);
+  TEST_ASSERT_GREATER_THAN(2, world.espNowStarts);
+  console("up");   // homes, then rises
+  int before = world.espNowStarts;
+  TEST_ASSERT_TRUE(until(atRest, 30000));
+  TEST_ASSERT_EQUAL(before, world.espNowStarts);
+  run(6000);
+  TEST_ASSERT_GREATER_THAN(before, world.espNowStarts);
+}
+
+static void test_without_a_mesh_password_the_radio_stays_off() {
+  boot();
+  run(20000);
+  TEST_ASSERT_EQUAL(0, world.espNowStarts);
+}
+
+// Into maintenance mode and back (POST /api/done), as an update over Wi-Fi does
+static void enterMaintenance() {
+  console("mesh ssid 1 bench");
+  console("mesh maint 1");
+  TEST_ASSERT_TRUE(until([] { return printed("[maint] serving"); }, 5000));
+}
+
+static void test_back_from_maintenance_it_is_on_the_mesh_again() {
+  Wcb wcb(1);
+  bootWithMesh(wcb);
+  enterMaintenance();
+  TEST_ASSERT_NULL(world.toLift);
+  TEST_ASSERT_EQUAL(0, world.driver.reg[Driver::ENABLE]);
+  console("up");                       // the driver is off: nothing moves
+  run(1000);
+  assertError("Motor stalled");
+  console("clear");
+  world.espNowFailures = 1;            // the first try on the way back fails
+  TEST_ASSERT_EQUAL(200, world.http->post("/api/done", ""));
+  TEST_ASSERT_TRUE(until([] { return world.toLift != nullptr; }, 10000));
+  TEST_ASSERT_NOT_EQUAL(0, wcb.ask("#HLQ", "#HL:STATUS").size());
+  wcb.say("#HLU");
+  TEST_ASSERT_TRUE(until([] { return state() == MANUAL_UP; }, 500));
+  TEST_ASSERT_TRUE(until(atRest, 15000));
+  TEST_ASSERT_GREATER_THAN(travel() - 80, height());
+}
+
+static void test_maintenance_before_the_mesh_ever_ran() {
+  configureMesh();
+  world.espNowFailures = 1;
+  Wcb wcb(1);
+  boot();
+  enterMaintenance();
+  TEST_ASSERT_EQUAL(200, world.http->post("/api/done", ""));
+  TEST_ASSERT_TRUE(until([] { return world.toLift != nullptr; }, 10000));
+  TEST_ASSERT_NOT_EQUAL(0, wcb.ask("#HLQ", "#HL:STATUS").size());
+}
+
 void runMeshTests() {
   RUN_FRESH(test_mesh_lines_move_the_lift);
   RUN_FRESH(test_a_mesh_stop_cuts_the_motor_and_the_fan_at_once);
@@ -236,4 +310,9 @@ void runMeshTests() {
   RUN_FRESH(test_a_raised_lift_never_answers_down);
   RUN_FRESH(test_an_unplugged_lift_not_yet_homed_answers_not_down_after_it_rose);
   RUN_FRESH(test_the_usb_bench_command_runs_mesh_lines);
+  RUN_FRESH(test_a_radio_that_fails_at_power_up_is_tried_again);
+  RUN_FRESH(test_the_radio_is_not_tried_while_the_lift_moves);
+  RUN_FRESH(test_without_a_mesh_password_the_radio_stays_off);
+  RUN_FRESH(test_back_from_maintenance_it_is_on_the_mesh_again);
+  RUN_FRESH(test_maintenance_before_the_mesh_ever_ran);
 }

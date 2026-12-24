@@ -39,6 +39,8 @@ static nodecfg::NodeConfig s_cfg;
 // #HLZ / "mesh" changes to s_cfg apply after a reboot, so a radio restart
 // (return from maintenance) must use these, as s_node still does.
 static nodecfg::NodeConfig s_radioCfg;
+static wcb::WcbConfig     s_wcb;                // the same, as s_node.begin() takes it
+static bool               s_meshWanted = false; // this boot belongs on the mesh (it has a password)
 static bool               s_nodeBegun = false;
 static uint32_t           s_radioRetryMs = 0;
 static constexpr uint32_t RADIO_RETRY_MS = 5000;
@@ -144,6 +146,23 @@ static bool radioStart() {
   return s_radioUp;
 }
 
+// The radio, and this node on it: at power-up, back from maintenance, and again every
+// RADIO_RETRY_MS while the radio does not start (holoMeshLoop). True once on the mesh.
+static bool meshStart() {
+  if (!s_meshWanted || !radioStart()) return false;
+  if (s_nodeBegun) {
+    s_node.rejoin();
+    holoGuardEnd();   // back on the mesh: nothing granted before counts
+    return true;
+  }
+  if (!s_node.begin(s_wcb, s_radio)) return false;
+  s_nodeBegun = true;
+  s_console.setTarget(&s_node, 0);
+  Console.printf("[mesh] node %u \"%s\" on channel %u, replies %s\n", s_radioCfg.id, s_radioCfg.alias,
+                 s_radioCfg.channel, s_cfg.replies ? "broadcast" : "off");
+  return true;
+}
+
 // ---- maintenance ------------------------------------------------------------
 
 static void enterMaint(uint8_t profile, uint8_t sender) {
@@ -183,8 +202,8 @@ static void maintLoop() {
     case maint::Action::RETURN_TO_MESH:
       Console.println(F("[maint] returning to mesh"));
       maintserver::stop();
-      if (radioStart()) s_node.rejoin();
-      holoGuardEnd();                         // and so does coming back
+      meshStart();
+      holoGuardEnd();                         // and so does coming back, with or without the radio
       if (motion.isMoving()) motion.stop();   // a move commanded while away must not resume on its own
       motor.maintRestore();                   // stays off if #HLOF / "disable" turned it off
       break;
@@ -350,26 +369,20 @@ void holoMeshSetup() {
   Console.println(F("[test] ROLLBACK TEST IMAGE: mesh deliberately not started"));
   return;
 #endif
-  wcb::WcbConfig wc;
-  wc.oct2 = s_cfg.oct2;
-  wc.oct3 = s_cfg.oct3;
-  wc.id = s_cfg.id;
-  wc.floorQ = s_cfg.floorQ;
-  strncpy(wc.password, s_cfg.password, sizeof(wc.password) - 1);
-  wc.checksum = s_cfg.checksum;
-  strncpy(wc.identity.devType, s_cfg.alias, sizeof(wc.identity.devType) - 1);
-  strncpy(wc.identity.fw, HOLOLIFTER_VERSION, sizeof(wc.identity.fw) - 1);
-  strncpy(wc.identity.hwRev, "ThingPlus", sizeof(wc.identity.hwRev) - 1);
-  strncpy(wc.identity.caps, "lift.motor holo.power", sizeof(wc.identity.caps) - 1);
+  s_wcb.oct2 = s_cfg.oct2;
+  s_wcb.oct3 = s_cfg.oct3;
+  s_wcb.id = s_cfg.id;
+  s_wcb.floorQ = s_cfg.floorQ;
+  strncpy(s_wcb.password, s_cfg.password, sizeof(s_wcb.password) - 1);
+  s_wcb.checksum = s_cfg.checksum;
+  strncpy(s_wcb.identity.devType, s_cfg.alias, sizeof(s_wcb.identity.devType) - 1);
+  strncpy(s_wcb.identity.fw, HOLOLIFTER_VERSION, sizeof(s_wcb.identity.fw) - 1);
+  strncpy(s_wcb.identity.hwRev, "ThingPlus", sizeof(s_wcb.identity.hwRev) - 1);
+  strncpy(s_wcb.identity.caps, "lift.motor holo.power", sizeof(s_wcb.identity.caps) - 1);
   s_node.setPeekHook(onPeek, nullptr);                // before begin(): ingest reads it unlocked
   relayotatask::start(s_radioCfg);                    // before the radio: it installs the frame tap
-  if (!radioStart() || !s_node.begin(wc, s_radio)) {
-    Console.println(F("[mesh] start FAILED (see messages above)"));
-    return;
-  }
-  s_nodeBegun = true;
-  s_console.setTarget(&s_node, 0);
-  Console.printf("[mesh] node %u \"%s\" on channel %u, replies %s\n", s_cfg.id, s_cfg.alias, s_cfg.channel, s_cfg.replies ? "broadcast" : "off");
+  s_meshWanted = true;
+  if (!meshStart()) Console.println(F("[mesh] start FAILED (see messages above); tried again every 5 s"));
 }
 
 static bool s_purgeMoves = false;   // a mesh #HLS fired: discard moves queued before it
@@ -517,15 +530,13 @@ void holoMeshLoop() {
     dispatchMesh(sender, line);
   }
   maintLoop();
-  // The radio failed to come back after maintenance: keep trying, or the
-  // node stays off the mesh until someone power-cycles it.
-  if (s_nodeBegun && !s_radioUp && s_maint.state() == maint::State::MESH &&
+  // The radio did not start, at power-up or after maintenance: keep trying, or the
+  // node stays off the mesh until someone power-cycles it. Not while the lift moves:
+  // starting it holds up the loop, which watches the limit switches.
+  if (s_meshWanted && !s_radioUp && s_maint.state() == maint::State::MESH && !motion.isMoving() &&
       (uint32_t)(millis() - s_radioRetryMs) >= RADIO_RETRY_MS) {
     Console.println(F("[mesh] radio is down; restarting it"));
-    if (radioStart()) {
-      s_node.rejoin();
-      holoGuardEnd();   // back on the mesh: nothing granted before counts
-    }
+    meshStart();
   }
 }
 

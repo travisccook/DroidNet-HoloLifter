@@ -224,7 +224,7 @@ class HoloMeshGuard(unittest.TestCase):
 
     def test_every_rejoin_and_maintenance_ends(self):
         rejoins = [m.end() for m in re.finditer(r"\.rejoin\(\)", self.code)]
-        self.assertGreaterEqual(len(rejoins), 2, "expected the maintenance return and the radio retry")
+        self.assertGreaterEqual(len(rejoins), 1, "expected meshStart's: the maintenance return and the radio retry")
         for at in rejoins:
             stops = [self.code.find(s, at) for s in ("}", "break;", "case ")]
             end = min(s for s in stops if s >= 0)

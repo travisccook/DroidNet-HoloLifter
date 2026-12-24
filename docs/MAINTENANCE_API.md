@@ -76,7 +76,10 @@ There is no idle timeout.
 The node rejoins with the mesh settings it booted with (changed ones still
 wait for a reboot). If the mesh radio does not start on return, the node
 tries again every 5 s; before HoloLifter 1.0.2 / HoloFan 0.9.19 it stayed
-off the mesh until a power cycle. (Not yet tried on a node.)
+off the mesh until a power cycle. (Not yet tried on a node.) Since HoloLifter
+1.1.1 the lift does the same when the radio does not start at power-up (before,
+that left it off the mesh until the next power-up), and it never tries while it
+moves. (Host-tested; not yet tried on a lift.)
 
 ## Endpoints (port 80, no authentication)
 
