@@ -35,6 +35,7 @@ MotionController::MotionController(MotorControl& motor, Encoder& encoder,
       upperLimitCalibrated(false), lowerLimitCalibrated(false),
       softLimitLower(0), softLimitUpper(10000), softLimitMargin(SOFT_LIMIT_MARGIN), homedTravel(0),
       switchSeenOpen(false), riseSinceRef(0), riseTrackPos(0), risePressed(0),
+      aboveLowest(0), homingCutShort(false),
       motorMissing(false), lowerSwitchFault(false),
       restStopMs(0), restPos(0), restUpper(false), restLower(false),
       lastPositionTime(0), lastPosition(0) {
@@ -362,6 +363,9 @@ void MotionController::lowerSwitchError(bool stalled) {
 void MotionController::trackRise() {
     int32_t pos = ENCODER_READ(encoder);
     risePressed = lowerLimit.isTriggered() ? max((int32_t)0, risePressed + (pos - riseTrackPos)) : 0;
+    // The lift stands at least this far above its lower switch: at its lowest
+    // place it was on it or higher, and the drift can only make this too small
+    aboveLowest = max((int32_t)0, aboveLowest + (pos - riseTrackPos));
     // Only moving passes count: at rest an encoder resting on an edge can
     // flicker, and each flicker would count as a rise
     if (isMoving()) {
@@ -380,6 +384,7 @@ void MotionController::positionReferenced() {
     homingBackoffUnfinished = false;
     riseSinceRef = 0;
     riseTrackPos = ENCODER_READ(encoder);  // the write is not a rise
+    aboveLowest = riseTrackPos - HOME_OFFSET_COUNTS;  // at home, or at the top
 }
 
 void MotionController::referenceAtSwitch(int8_t dir) {
@@ -454,8 +459,7 @@ bool MotionController::getLowerLimit() const {
 
 bool MotionController::lowerSwitchDoubtful() const {
     return lowerLimit.isTriggered() &&
-           (risePressed > LOWER_SWITCH_RELEASE_COUNTS ||
-            (homed && ENCODER_READ(encoder) > HOME_OFFSET_COUNTS + LOWER_SWITCH_RELEASE_COUNTS));
+           (homingCutShort || aboveLowest > LOWER_SWITCH_RELEASE_COUNTS);
 }
 
 uint8_t MotionController::getSpeed() const {
@@ -676,6 +680,9 @@ void MotionController::handleHoming() {
             // Store encoder position at upper limit (needed to calculate travel distance in Stage 1)
             homingUpperLimitPos = ENCODER_READ(encoder);
             upperLimitCalibrated = true;
+            // However high the lift was switched on: from here it is at least
+            // this far down to the lower switch
+            aboveLowest = max(aboveLowest, (int32_t)HOMING_TRAVEL_MIN_COUNTS);
 
             DEBUG_PRINTLN(F("=== HOMING Stage 0 Complete ==="));
             DEBUG_PRINT(F("  Encoder at upper limit: "));
@@ -725,6 +732,7 @@ void MotionController::handleHoming() {
                 char msg[64];
                 snprintf(msg, sizeof(msg), "Homing travel %ld too short - check both limit switches",
                          (long)travelDistance);
+                homingCutShort = true;
                 enterErrorState(msg);
                 return;
             }
@@ -750,6 +758,7 @@ void MotionController::handleHoming() {
             softLimitUpper = HOME_OFFSET_COUNTS + travelDistance - softLimitMargin;
             lowerLimitCalibrated = true;
             homed = true;  // Fully homed!
+            homingCutShort = false;
 
             DEBUG_PRINT(F("  HOME_OFFSET_COUNTS: "));
             DEBUG_PRINTLN(HOME_OFFSET_COUNTS);
@@ -967,10 +976,23 @@ void MotionController::handleManualDown() {
         motor.stop();  // Stop motor (298:1 gearing provides natural holding resistance)
         currentSpeed = 0;
 
-        // Not homed: zero the position at the switch (homing's reference)
-        // but stay un-homed; only the full homing sequence measures the
-        // travel and sets the upper soft limit
-        if (!homed) {
+        if (lowerSwitchDoubtful()) {
+            // No landing. After a homing that was cut short, and with a switch
+            // that has read pressed since before this move, another down would
+            // change nothing: say what does. A switch that has read open on
+            // the way may only have a loose contact: the next down goes on
+            if (homingCutShort || !switchSeenOpen) {
+                enterErrorState(aboveLowest > LOWER_SWITCH_RELEASE_COUNTS
+                                    ? "Lower switch still pressed - check its plug"
+                                    : "Homing failed - press Clear then Raise to home it again");
+                return;
+            }
+            Console.printf("Lower switch pressed at %ld, over %ld above the bottom: position kept - check lower switch\n",
+                           (long)ENCODER_READ(encoder), (long)LOWER_SWITCH_RELEASE_COUNTS);
+        } else if (!homed) {
+            // Not homed: zero the position at the switch (homing's reference)
+            // but stay un-homed; only the full homing sequence measures the
+            // travel and sets the upper soft limit
             // Any encoder re-zero must also clear homingBackoffUnfinished (its
             // start is in the old frame); here an unfinished back-off means the
             // upper switch still reads triggered, so checkWiring() stops us first

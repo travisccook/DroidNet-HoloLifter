@@ -78,7 +78,12 @@ Motion (silent):
                     so does one that stalls below home with the switch's pin
                     open (error=Lower_switch_did_not_trigger_(stalled)_-_check_lower_switch).
                     1.0.3 allowed 40 counts, which normal descents overran
-                    ("The counting drift" below)
+                    ("The counting drift" below). Since 1.1.1 a lower switch
+                    that reads pressed where the lift cannot be down is no
+                    landing: the lift stops, and #HLQD answers 0 (its wire is
+                    loose or off; "Is the lift down", below). A #HLD that
+                    finds it so from the start ends in ERROR
+                    (error=Lower_switch_still_pressed_-_check_its_plug)
     #HLS            STOP now; also cuts holofan power (fail-safe). Handled
                     ahead of any queued command; moves (U, D, H, G) still
                     queued when it is handled are discarded, whoever sent
@@ -97,7 +102,11 @@ Motion (silent):
                     a press on the way down became the zero. The number is
                     HOMING_TRAVEL_MIN_COUNTS in include/motion_config.h, set
                     for a lift that measures 2,876 to 2,990: a lift with
-                    another travel needs its own
+                    another travel needs its own. After this ERROR the lift
+                    does not know where its bottom is: #HLQD answers 0 until
+                    a homing succeeds, and a #HLD that comes to rest on the
+                    lower switch ends in ERROR
+                    (error=Homing_failed_-_press_Clear_then_Raise_to_home_it_again)
     #HLG<pos>       go to absolute position (encoder counts, may be negative);
                     if not homed yet, runs homing first and then goes to
                     <pos>, checked against the soft limits homing just set
@@ -150,7 +159,7 @@ an ERROR in place, the 30 s limit on every move (counted from the move
 command; homing has its own 15 s), the stall check on #HLU while the lower
 switch is still pressed, and the boot without a motor driver: the console
 and the mesh still start, #HLQ shows state=ERROR with
-error=Motor_driver_not_found_-_check_I2C_wiring,_then_restart, and every
+error=Motor_driver_not_found_-_check_I2C_wiring_then_restart, and every
 move is refused (before 1.0.2 the firmware halted at boot).
 
 New in 1.0.3: a homed #HLD ends on the lower switch instead of at the lower
@@ -224,7 +233,7 @@ answer straight into a variable on the WCB that asked:
     d = 1             the lower limit switch reads pressed, the upper one
                       does not, and the motor is not being driven (state is
                       not HOMING, MOVING, MOVING_UP or MOVING_DOWN); since
-                      1.1.1 not where the lift knows it is up (below)
+                      1.1.1 only where the lift can believe the switch (below)
     d = 0             anything else (1.1.0: a lift still lowering but
                       already on its lower switch, with the upper one
                       not pressed, answers 1)
@@ -244,7 +253,8 @@ Not homed, ERROR and STOPPED do not matter on their own: the switch
 decides. Where each command leaves the lift:
 
     #HLD        on the lower switch, homed or not (since 1.0.3): once it
-                has stopped, #HLQD answers 1
+                has stopped, #HLQD answers 1 (0 after a homing that ended in
+                "too short", until one succeeds)
     #HLH        at the lower soft limit, #HLM counts above the point where
                 homing found the switch, which is open there: 0. Send #HLD
                 after #HLH to settle the lift onto the switch
@@ -257,16 +267,38 @@ open.
 
 The limit switches are normally closed, so a broken or unplugged
 lower-switch wire reads as pressed, wherever the lift is. Since 1.1.1 #HLQD
-(and a close-ask, below) answers 0 all the same where the lift knows that it
-is up: a homed lift more than 200 counts above home, and a lift that has
-risen 200 counts while the switch kept reading pressed. #HLQ and #HLL still
-show what the switch reads. One case is left: a lift that is not homed (after
-a restart) and stands raised with the wire off answers 1, and a panel gated on
-the answer would close onto the holofan. Before 1.1.1 it answered 1 in all of
-them. So before relying on #HLQD, raise the lift and check that #HLL shows
-lower=0 (docs/TESTING_PLAN.md, B2 and B8). Both switches reading pressed is
-the reading the firmware treats as a wiring fault ("Both limit switches
+(and a close-ask, below) answers 1 only where the lift has reason to believe
+the switch, homed or not. It answers 0
+
+- where the lift stands more than 200 counts above the lowest place it has
+  been, by what it has counted since it was switched on. Homing's rise to the
+  upper switch counts too: from there it is at least 2,700 counts down.
+- after a homing that ended in "Homing travel <n> too short", until a homing
+  has succeeded, wherever the lift is and whatever is plugged in or cleared
+  meanwhile.
+
+#HLQ and #HLL still show what the switch reads. Before 1.1.1 #HLQD answered 1
+in all of these. Two cases are left in which a panel gated on the answer
+could close onto the holofan:
+
+- A lift that was switched on or restarted while it stood raised, and has not
+  been up to its upper switch in a homing since, does not know how high it is.
+  With the wire off it answers 1.
+- A wire that comes off in the last 300 counts or so of a descent is taken for
+  the bottom, that much too high (in the simulation up to about 500 for a lift
+  that was switched on raised; more after long runs of #HLG that met neither
+  switch, "The counting drift" below).
+
+So before relying on #HLQD, raise the lift and check that #HLL shows lower=0
+(docs/TESTING_PLAN.md, B2 and B8). Both switches reading pressed is the
+reading the firmware treats as a wiring fault ("Both limit switches
 triggered"); #HLQD answers 0 then.
+
+To get a lift down whose lower-switch wire is off, plug the wire in or mend it
+first: until the switch reads open, no command lowers the lift. Then #HLX and
+#HLD lower it. If homing had ended in "too short", the lift still answers 0 on
+its switch: send #HLX, then #HLU with everything above the lift open (it homes
+first, a full rise), and then #HLD.
 
 A malformed #HLQD (no name, a name over 15 characters or with any other
 character, a bad `<c>`) is not a command: like any malformed action it gets

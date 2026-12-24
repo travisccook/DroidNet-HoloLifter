@@ -71,6 +71,13 @@ inline int  travel() { return (int)lround(world.travel); }
 inline bool onLowerSwitch() { return world.height <= 0; }
 inline bool stillAndOff() { return drive() == 0 && fabs(world.speed) < 1; }
 
+// What #HLQD answers. DroidNet's show shuts a panel over the lift on a "down".
+inline bool saysDown() {
+  std::string said = console("hl #HLQDd");
+  TEST_ASSERT_NOT_EQUAL_MESSAGE(std::string::npos, said.find(";V,d,"), said.c_str());
+  return said.find(";V,d,1") != std::string::npos;
+}
+
 // Homed from wherever it stands, at rest just above the lower switch.
 inline void homeLift() {
   console("home");

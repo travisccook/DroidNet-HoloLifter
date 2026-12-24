@@ -219,6 +219,40 @@ static void test_an_unplugged_lift_not_yet_homed_answers_not_down_after_it_rose(
   TEST_ASSERT_NOT_EQUAL_MESSAGE(std::string::npos, status.find("error=Lower_switch_still_pressed_-_check_its_plug"), status.c_str());
 }
 
+// The wire comes off for good while homing lowers the lift, and somebody presses Clear and Lower
+// without looking: the lines DroidNet's show writes then. It shuts its panel on a 1.
+static void test_after_a_homing_cut_short_the_show_hears_not_down() {
+  configureMesh();
+  Wcb wcb(1);
+  boot();
+  wcb.say("#HLAG1");
+  run(100);
+  TEST_ASSERT_EQUAL_STRING("@V,p,1", wcb.ask("#HLA1,60,p,@", "@V,").c_str());
+  wcb.say("#HLU");
+  TEST_ASSERT_TRUE(until([] { return drive() < 0 && height() < 1500; }, 20000));
+  world.lowerWire = World::Wire::OFF;
+  TEST_ASSERT_TRUE(until([] { return state() == ERROR; }, 200));
+  for (const char* line : {"#HLX", "#HLF0", "#HLX", "#HLD", "#HLD"}) {
+    wcb.say(line);
+    run(300);
+    TEST_ASSERT_EQUAL_STRING_MESSAGE("@V,q,0", wcb.ask("#HLA1,0,q,@", "@V,").c_str(), line);
+    TEST_ASSERT_EQUAL_STRING_MESSAGE(";V,down,0", wcb.ask("#HLQDdown", ";V,").c_str(), line);
+  }
+  std::string status = wcb.ask("#HLQ", "#HL:STATUS");
+  TEST_ASSERT_NOT_EQUAL_MESSAGE(std::string::npos, status.find("error=Lower_switch_still_pressed_-_check_its_plug"), status.c_str());
+  // The wire mended: Lower lowers it, and says what is still to do
+  world.lowerWire = World::Wire::GOOD;
+  run(100);
+  wcb.say("#HLX");
+  wcb.say("#HLD");
+  TEST_ASSERT_TRUE(until([] { return state() == MANUAL_DOWN; }, 500));
+  TEST_ASSERT_TRUE(until([] { return state() == ERROR; }, 15000));
+  TEST_ASSERT_TRUE(onLowerSwitch());
+  TEST_ASSERT_EQUAL_STRING("@V,q,0", wcb.ask("#HLA1,0,q,@", "@V,").c_str());
+  status = wcb.ask("#HLQ", "#HL:STATUS");
+  TEST_ASSERT_NOT_EQUAL_MESSAGE(std::string::npos, status.find("error=Homing_failed_-_press_Clear_then_Raise_to_home_it_again"), status.c_str());
+}
+
 static void test_the_usb_bench_command_runs_mesh_lines() {
   boot();   // no mesh password: the mesh is off
   homeLift();
@@ -321,6 +355,7 @@ void runMeshTests() {
   RUN_FRESH(test_the_answers_say_where_the_lift_is);
   RUN_FRESH(test_a_raised_lift_never_answers_down);
   RUN_FRESH(test_an_unplugged_lift_not_yet_homed_answers_not_down_after_it_rose);
+  RUN_FRESH(test_after_a_homing_cut_short_the_show_hears_not_down);
   RUN_FRESH(test_the_usb_bench_command_runs_mesh_lines);
   RUN_FRESH(test_a_radio_that_fails_at_power_up_is_tried_again);
   RUN_FRESH(test_the_radio_is_not_tried_while_the_lift_moves);

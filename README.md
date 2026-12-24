@@ -86,8 +86,9 @@ a simulated lift included. It fixes what a code review found:
   instead of taking a loose wire for the bottom.
 - A lift that rises although its lower switch reads pressed (its plug is off)
   stops after about 200 counts, instead of rising to where no command can
-  lower it. And a homed lift that stands high answers #HLQD with 0, whatever
-  that switch reads.
+  lower it.
+- A lift that has counted itself well above its lowest place, or whose homing
+  ended in that error, answers #HLQD with 0, whatever its lower switch reads.
 - The motor driver stops the motor by itself when it hears nothing from the
   ESP32 for half a second, and is switched on again before a move if it has
   restarted on its own.
@@ -252,8 +253,9 @@ after it; after #HLH the lift rests just above the switch and answers 0
 (send #HLD). A lift that stops short of its lower switch answers 0.
 
 The limit switches are normally closed, so a broken lower-switch wire reads
-as pressed. A homed lift that stands high still answers 0 (1.1.1), but one that
-is not homed yet (after a restart) then answers 1 wherever it is, even raised.
+as pressed. A lift that has counted itself up still answers 0 (1.1.1), but one
+that was switched on or restarted while raised, and has not been up to its
+upper switch since, then answers 1.
 Before relying on it, raise the lift and check that #HLL shows lower=0
 (docs/SERIAL_COMMANDS.md, "#HLQD").
 

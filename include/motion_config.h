@@ -43,7 +43,8 @@
 // the shortest good homing. Good homings on this one measured 2,990 at first,
 // 2,936 and about 2,876 a week later. Every homing prints its travel ("Travel
 // distance"), and so does the ERROR; after a switch is moved, or on another
-// lift, this number must follow.
+// lift, this number must follow. Until a homing succeeds, the lift does not
+// call itself down either (#HLQD).
 #define HOMING_TRAVEL_MIN_COUNTS 2700
 
 // Homed #HLD: ERROR if the lower switch has not triggered driftAllowance()
@@ -63,8 +64,8 @@
 
 // A lift that has risen this far while its lower switch kept reading pressed
 // stops in ERROR: the switch lets go within a few counts, so its plug or a
-// wire is off (1.1.1). Nor is a homed lift standing further above home than
-// this taken for down, whatever the switch reads (#HLQD).
+// wire is off (1.1.1). Nor is a lift that stands further than this above the
+// lowest place it has been taken for down, whatever the switch reads (#HLQD).
 #define LOWER_SWITCH_RELEASE_COUNTS 200
 
 // A homed #HLD or goto that runs onto the lower switch re-zeroes the position

@@ -441,7 +441,8 @@ numbers each step prints: they measure the drift.
                                                         limit), then rises: homed=1
     P9    B8 again, homed and lowering from             the lift stops (an open switch reads
           mid-travel: pull the lower switch's wire      pressed); "Lower switch pressed at <n>,
-                                                        over 40 above home: position kept",
+                                                        over 200 above the bottom: position
+                                                        kept" (1.1.0: "over 40 above home"),
                                                         pos unchanged by it; plug it back in
     P10   the same while rising from mid-travel,        "Upper switch pressed at <n>, over <t>
           pulling the upper switch's wire               below <top>: position kept"; plug it
@@ -460,10 +461,9 @@ numbers each step prints: they measure the drift.
                                                         if the drift is as on the lift (note
                                                         it); 1.1.0 allows 40 plus a twentieth
                                                         of the counted rise, about 1,090 here
-    P16   P15's twenty sweeps again, then P9 (pull      "Lower switch pressed at <n>, over 40
-          the lower switch's wire while lowering        above home: position kept", pos still
-          from mid-travel)                              about where the lift stopped: never
-                                                        re-zeroed to 0, however large the
+    P16   P15's twenty sweeps again, then P9 (pull      P9's "position kept" line, pos still
+          the lower switch's wire while lowering        about where the lift stopped: never
+          from mid-travel)                              re-zeroed to 0, however large the
                                                         allowance has grown; plug it back in
 
 On the droid, through a WCB (the lift's console lines reach the WCB that sent
@@ -512,7 +512,15 @@ and locked open first):
                                                         before relying on this version
     R2    home; while it lowers from the top, pull      ERROR "Homing travel <n> too short -
           the lower switch's plug half way down;        check both limit switches", homed=0,
-          plug it back in, clear, home                  motor off; then a normal homing
+          hl #HLQDliftdown; clear, down, and ask        motor off; ;V,liftdown,0 each time; the
+          again                                         down ends in ERROR "Lower switch still
+                                                        pressed - check its plug" without
+                                                        moving
+    R2a   then plug it back in; clear, down, and ask;   it lowers onto the switch and ends in
+          clear, up (it homes first: anything over      ERROR "Homing failed - press Clear then
+          the lift open), down, and ask                 Raise to home it again", ;V,liftdown,0;
+                                                        then a normal homing and rise; after
+                                                        the last down ;V,liftdown,1
     R3    restart it down, lower switch unplugged;      it stops about 200 counts up in ERROR
           up                                            "Lower switch still pressed - check its
                                                         plug"; hl #HLQDliftdown answers 0
