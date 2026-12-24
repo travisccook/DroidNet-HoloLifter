@@ -47,12 +47,6 @@ public:
      */
     bool getRawState() const;
 
-    /**
-     * Get pin number
-     * @return GPIO pin number
-     */
-    uint8_t getPin() const;
-
 private:
     uint8_t pin;                  // GPIO pin number
     uint32_t debounceMs;          // Debounce time in milliseconds

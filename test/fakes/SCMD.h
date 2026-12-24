@@ -10,9 +10,6 @@
 #define I2C_MODE 0
 
 struct SCMDSettings { uint8_t commInterface = I2C_MODE, I2CAddress = 0x58, chipSelectPin = 10; };
-struct SCMDDiagnostics {
-  uint8_t U_I2C_RD_ERR = 0, U_I2C_WR_ERR = 0, U_BUF_DUMPED = 0, E_I2C_RD_ERR = 0, E_I2C_WR_ERR = 0, FSAFE_FAULTS = 0;
-};
 
 class SCMD {
  public:
@@ -25,7 +22,6 @@ class SCMD {
     level >>= 1;
     writeRegister((uint8_t)(SCMD_MA_DRIVE + motor), (uint8_t)(128 + (direction ? level : -level)));
   }
-  void getDiagnostics(SCMDDiagnostics& d) { d.FSAFE_FAULTS = readRegister(SCMD_FSAFE_FAULTS); }
   uint8_t readRegister(uint8_t reg) {
     uint8_t result = world.garbage;
     Wire.beginTransmission(settings.I2CAddress);

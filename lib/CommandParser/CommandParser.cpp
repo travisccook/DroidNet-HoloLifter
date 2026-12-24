@@ -17,13 +17,6 @@ CommandParser::CommandParser()
 }
 
 /**
- * Initialize serial communication
- */
-void CommandParser::begin(uint32_t baud) {
-    Serial.begin(baud);
-}
-
-/**
  * Update command parser
  */
 void CommandParser::update() {
@@ -114,17 +107,6 @@ uint8_t CommandParser::getArgCount() const {
 }
 
 /**
- * Get argument as integer
- */
-int32_t CommandParser::getArgInt(uint8_t index, int32_t defaultValue) const {
-    const char* arg = getArg(index);
-    if (arg != nullptr) {
-        return atol(arg);
-    }
-    return defaultValue;
-}
-
-/**
  * Get argument as integer, strictly: optional '-', then digits only
  */
 bool CommandParser::getArgIntStrict(uint8_t index, int32_t& out) const {
@@ -161,17 +143,6 @@ const char* CommandParser::getRawArgs() const {
         p++;
     }
     return *p ? p : nullptr;
-}
-
-/**
- * Get argument as float
- */
-float CommandParser::getArgFloat(uint8_t index, float defaultValue) const {
-    const char* arg = getArg(index);
-    if (arg != nullptr) {
-        return atof(arg);
-    }
-    return defaultValue;
 }
 
 /**

@@ -12,7 +12,7 @@
  *
  * Features:
  *   - Closed-loop position control with encoder feedback
- *   - Manual homing required before movement
+ *   - Homing on request, or before the first up or goto; never on power-up
  *   - Safety limit switches with fail-safe design
  *   - Serial command interface with simple text responses
  *   - Deceleration before soft limits and goto targets
@@ -115,9 +115,6 @@ void setup() {
     Console.print(F("Loading configuration... "));
     motion.loadConfig();
     Console.println(F("OK"));
-
-    // Initialize command parser (Serial already initialized above)
-    // cmdParser.begin(SERIAL_BAUD);  // SKIP - Serial already initialized
 
     // Join the WCB ESP-NOW mesh (replaces the Serial2 droid bus). Does
     // nothing until a mesh password is configured over USB ("mesh pw ...").

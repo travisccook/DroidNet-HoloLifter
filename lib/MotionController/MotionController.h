@@ -14,9 +14,9 @@
  *   - ERROR: Fault condition
  *
  * Features:
- *   - Requires manual homing before movement
- *   - Closed-loop position control with proportional gain
- *   - Deceleration before soft limits and goto targets (lib/MotionProfile)
+ *   - Homing on request, or before the first up or goto; never on power-up
+ *   - Position from the encoder; speed ramps, and deceleration before soft
+ *     limits and goto targets (lib/MotionProfile)
  *   - Stall detection
  *   - Software and hardware limit enforcement
  */
@@ -107,11 +107,11 @@ public:
     bool moveDown(int32_t distance = 0);
 
     /**
-     * Move to absolute position (closed-loop)
-     * Requires explicit homing first (returns false if not homed)
-     * Validates target against soft limits
-     * @param target Target position in encoder counts
-     * @return true if command accepted, false if invalid target or not homed
+     * Move to absolute position (closed-loop). Not homed, it homes first
+     * and then goes on to the target.
+     * @param target Target position in encoder counts, inside the soft
+     *        limits (checked after homing, if that has to come first)
+     * @return false if refused (ERROR state, or outside the soft limits)
      */
     bool gotoPosition(int32_t target);
 
@@ -257,7 +257,7 @@ private:
     MotionState state;
     MotionState previousState;
     uint32_t stateStartTime;
-    uint8_t homingStage;  // Track homing sub-states: 0=down, 1=up, 2=return
+    uint8_t homingStage;  // Track homing sub-states: 0=up to the upper switch, 1=down to the lower, 2=up to the soft limit
     bool homingNeedBackoff;  // Stage 0 started on the upper switch: back off first
     bool homingBackedOff;    // Stage 0 back-off done, now re-finding the switch
     int32_t homingBackoffStart;  // Encoder position where the back-off started

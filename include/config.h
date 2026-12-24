@@ -31,9 +31,8 @@
 // ===== Hardware Pin Assignments =====
 
 // I2C Motor Driver (SparkFun Qwiic SCMD)
+// On the board's Qwiic port: GPIO 23 (SDA) and 22 (SCL), Wire's own pins on this board
 #define MOTOR_I2C_ADDR       0x5D        // Motor driver I2C address
-#define I2C_SDA_PIN          23          // GPIO 23 (Qwiic SDA, hardware I2C0)
-#define I2C_SCL_PIN          22          // GPIO 22 (Qwiic SCL, hardware I2C0)
 
 // Quadrature Encoder (safe ESP32 pins, interrupt-capable)
 #define ENCODER_PIN_A        32          // GPIO 32 (Encoder Channel A)
@@ -52,11 +51,6 @@
 
 // Speed limits (0-255)
 #define MOTOR_DEFAULT_SPEED  128         // Default speed for manual control
-
-// Direction convention
-#define MOTOR_DIR_UP         1           // Positive = upward movement
-#define MOTOR_DIR_DOWN       -1          // Negative = downward movement
-#define MOTOR_DIR_STOP       0           // Zero = stopped
 
 // ===== Position Control Constants =====
 
@@ -86,7 +80,6 @@
 // LOW  = not triggered (NC closed to GND)
 // HIGH = triggered OR wire broken (pull-up active) - FAIL-SAFE!
 #define LIMIT_TRIGGERED      HIGH
-#define LIMIT_NOT_TRIGGERED  LOW
 
 // ===== Serial Communication =====
 
@@ -102,12 +95,7 @@
 
 // Homing behavior
 #define AUTO_HOME_ON_FIRST_MOVE  true    // Auto-home on first movement command (not on power-up)
-#define HOME_TO_LOWER_LIMIT      true    // Home to lower limit (vs upper)
 #define HOME_OFFSET_COUNTS       0       // Offset from limit after homing
-
-// Homing sequence parameters
-#define HOME_BACKUP_COUNTS   100         // Counts to back off after hitting limit
-#define HOME_BACKUP_SPEED    40          // Speed for backing off limit
 
 // ===== EEPROM Configuration =====
 
@@ -117,7 +105,6 @@
 
 #define EEPROM_CONFIG_ADDR   0x10        // Configuration structure address
 #define CONFIG_VERSION       2           // v2: margin applied once (v1 applied it twice; loadConfig doubles a v1 margin)
-#define EEPROM_CALIB_ADDR    0x20        // Calibration data address
 
 // ===== Safety Parameters =====
 
@@ -125,21 +112,13 @@
 // These are set after homing and provide software bounds checking
 #define SOFT_LIMIT_ENABLED   true        // Enable software limits
 
-// Watchdog (optional - AVR watchdog available)
-#define WATCHDOG_ENABLED     false       // Enable watchdog timer
-#define WATCHDOG_TIMEOUT_MS  2000        // Watchdog timeout
-
 // ===== Debug and Diagnostics =====
 
 // Debug output
 #define DEBUG_ENABLED        true        // Enable debug serial output
 #define DEBUG_MOTOR          true        // Debug motor control
-#define DEBUG_ENCODER        true        // Debug encoder counts
 #define DEBUG_LIMITS         false       // Debug limit switches
 #define DEBUG_COMMANDS       true        // Debug command parsing
-
-// Status reporting interval
-#define STATUS_REPORT_MS     0           // Auto-report status interval (0 = disabled)
 
 // ===== Holofan Control (Phase 6) =====
 
@@ -149,7 +128,6 @@
 #define HOLOFAN_OFF          (RELAY_ACTIVE_HIGH ? LOW : HIGH)
 
 // Holofan playback is controlled over the WCB mesh by the fan's own firmware.
-// The old IR codes are kept for reference in docs/HOLOFAN_IR_CODES.md.
 
 // ===== Timing Constants =====
 
@@ -173,11 +151,6 @@ extern Print& Console;
   #define DEBUG_PRINT(x)
   #define DEBUG_PRINTLN(x)
 #endif
-
-// Constrain and map helpers
-#define CONSTRAIN_SPEED(x)   constrain((x), -MOTOR_MAX_SPEED, MOTOR_MAX_SPEED)
-#define ABS_SPEED(x)         abs(x)
-#define SIGN(x)              ((x) > 0 ? 1 : ((x) < 0 ? -1 : 0))
 
 // ===== Configuration Structure (for EEPROM) =====
 

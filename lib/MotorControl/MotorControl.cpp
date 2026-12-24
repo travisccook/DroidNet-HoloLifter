@@ -124,7 +124,7 @@ void MotorControl::setSpeed(int16_t speed) {
     // Called every loop: write I2C when the speed/direction changes, and
     // re-send an unchanged one every MOTOR_REFRESH_MS (SCMD::writeRegister
     // ignores endTransmission(), so a lost write would otherwise stick).
-    // Every path that zeroes currentSpeed (stop/brake/begin) writes 0 first.
+    // Every path that zeroes currentSpeed (stop/begin) writes 0 first.
     if (!motionprofile::driveWriteDue(currentSpeed, speed, millis() - lastWriteMs, MOTOR_REFRESH_MS)) {
         return;
     }
@@ -160,24 +160,6 @@ void MotorControl::stop() {
     if (wasMoving) {
         DEBUG_PRINTLN(F("Motor stopped"));
     }
-#endif
-}
-
-/**
- * Brake motor (coast to stop)
- * NOTE: SCMD doesn't support active braking. Pololu 5172 motor with 298:1
- * gearbox provides sufficient natural resistance to hold platform position.
- */
-void MotorControl::brake() {
-    if (!initialized) {
-        return;
-    }
-
-    currentSpeed = 0;
-    motorDriver.setDrive(0, 0, 0);  // Coast to stop (no active braking)
-
-#if DEBUG_MOTOR
-    DEBUG_PRINTLN(F("Motor stopped (coasting - natural gearbox resistance holds position)"));
 #endif
 }
 
@@ -255,53 +237,6 @@ void MotorControl::maintRestore() {
     stop();
     switchOn();
     DEBUG_PRINTLN(F("Motor driver enabled"));
-}
-
-bool MotorControl::isInitialized() const {
-    return initialized;
-}
-
-/**
- * Check if motor driver is ready
- */
-bool MotorControl::isReady() {
-    if (!initialized) {
-        return false;
-    }
-
-    return motorDriver.ready();
-}
-
-/**
- * Check for motor driver fault
- */
-bool MotorControl::isFault() {
-    if (!initialized) {
-        return true;  // Not initialized = fault condition
-    }
-
-    // Check for I2C communication failure
-    if (!motorDriver.ready()) {
-        return true;
-    }
-
-    // Check motor driver diagnostic register
-    SCMDDiagnostics diagnostics;
-    motorDriver.getDiagnostics(diagnostics);
-    if (diagnostics.U_I2C_RD_ERR || diagnostics.U_I2C_WR_ERR ||
-        diagnostics.U_BUF_DUMPED || diagnostics.E_I2C_RD_ERR ||
-        diagnostics.E_I2C_WR_ERR || diagnostics.FSAFE_FAULTS) {
-        return true;
-    }
-
-    return false;
-}
-
-/**
- * Get current commanded speed
- */
-int16_t MotorControl::getCurrentSpeed() const {
-    return currentSpeed;
 }
 
 /**

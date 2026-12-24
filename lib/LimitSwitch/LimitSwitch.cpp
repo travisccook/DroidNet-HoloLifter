@@ -98,10 +98,3 @@ bool LimitSwitch::getRawState() const {
 
     return (digitalRead(pin) == LIMIT_TRIGGERED);
 }
-
-/**
- * Get pin number
- */
-uint8_t LimitSwitch::getPin() const {
-    return pin;
-}

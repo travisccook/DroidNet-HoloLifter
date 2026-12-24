@@ -47,16 +47,10 @@ public:
     void setSpeed(int16_t speed);
 
     /**
-     * Stop motor immediately (coast/freewheel)
+     * Stop motor immediately (coast/freewheel). The SCMD has no active
+     * braking: the 298:1 gearbox holds the platform.
      */
     void stop();
-
-    /**
-     * Brake motor (coast to stop)
-     * NOTE: SCMD doesn't support active braking. Platform relies on 298:1
-     * gearbox natural resistance to hold position. This is identical to stop().
-     */
-    void brake();
 
     /**
      * Enable motor driver
@@ -92,29 +86,6 @@ public:
      * update over the mesh relay may start.
      */
     bool maintDisableConfirmed();
-
-    /**
-     * Whether begin() found the driver
-     */
-    bool isInitialized() const;
-
-    /**
-     * Check if motor driver is ready (I2C communication OK)
-     * @return true if driver responding
-     */
-    bool isReady();
-
-    /**
-     * Check for motor driver fault condition
-     * @return true if fault detected
-     */
-    bool isFault();
-
-    /**
-     * Get current commanded speed
-     * @return Current speed setting (-255 to +255)
-     */
-    int16_t getCurrentSpeed() const;
 
     /**
      * Get motor driver ID (for diagnostics)
