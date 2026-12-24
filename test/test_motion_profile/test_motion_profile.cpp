@@ -250,12 +250,17 @@ void test_backoff_start_kept_until_switch_releases() {
   TEST_ASSERT_EQUAL_INT32(2800, backoffStart(false, 2900, 2800));
 }
 
-void test_homing_travel_must_fit_two_margins() {
-  // a broken lower wire makes stage 1 "find" the lower switch at the top
+void test_homing_travel_must_be_nearly_the_whole_lift() {
+  // a lower wire that opens part-way up makes stage 1 "find" the lower switch there
   TEST_ASSERT_FALSE(travelPlausible(0));
-  TEST_ASSERT_FALSE(travelPlausible(2 * SOFT_LIMIT_MARGIN_MIN - 1));
-  TEST_ASSERT_TRUE(travelPlausible(2 * SOFT_LIMIT_MARGIN_MIN));
-  TEST_ASSERT_TRUE(travelPlausible(2985));
+  TEST_ASSERT_FALSE(travelPlausible(1500));
+  TEST_ASSERT_FALSE(travelPlausible(HOMING_TRAVEL_MIN_COUNTS - 1));
+  TEST_ASSERT_TRUE(travelPlausible(HOMING_TRAVEL_MIN_COUNTS));
+  // good homings on the lift: 2,990 at first, 2,936 and about 2,876 later
+  TEST_ASSERT_TRUE(travelPlausible(2876));
+  TEST_ASSERT_TRUE(travelPlausible(2990));
+  // the soft limits need room for both margins inside any travel accepted
+  TEST_ASSERT_TRUE(HOMING_TRAVEL_MIN_COUNTS >= 2 * SOFT_LIMIT_MARGIN_MIN);
 }
 
 // ---- #HLD ends on the lower switch (1.0.3) ----------------------------------
@@ -709,7 +714,7 @@ int main(int, char**) {
   RUN_TEST(test_no_pause_same_direction_stop_or_settled);
   RUN_TEST(test_speed_clamped_to_approach_floor);
   RUN_TEST(test_backoff_start_kept_until_switch_releases);
-  RUN_TEST(test_homing_travel_must_fit_two_margins);
+  RUN_TEST(test_homing_travel_must_be_nearly_the_whole_lift);
   RUN_TEST(test_manual_down_homed_slows_to_seek_speed_before_soft_limit);
   RUN_TEST(test_manual_down_homed_runs_on_below_soft_limit);
   RUN_TEST(test_manual_down_unhomed_runs_at_seek_speed);

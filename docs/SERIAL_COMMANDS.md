@@ -84,7 +84,15 @@ Motion (silent):
                     queued when it is handled are discarded. A WCB's retry
                     of a #HLS already acted on is ignored. An ERROR stays
                     an ERROR after #HLS (only #HLX clears it).
-    #HLH            run homing
+    #HLH            run homing. A travel between the switches of less than
+                    2,700 counts ends in ERROR (1.1.1,
+                    error=Homing_travel_<n>_too_short_-_check_both_limit_switches):
+                    a switch read pressed part of the way, so its wire or
+                    plug is suspect. Before, 80 counts were enough, and such
+                    a press on the way down became the zero. The number is
+                    HOMING_TRAVEL_MIN_COUNTS in include/motion_config.h, set
+                    for a lift that measures 2,876 to 2,990: a lift with
+                    another travel needs its own
     #HLG<pos>       go to absolute position (encoder counts, may be negative);
                     if not homed yet, runs homing first and then goes to
                     <pos>, checked against the soft limits homing just set

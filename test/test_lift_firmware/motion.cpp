@@ -279,6 +279,31 @@ static void test_homing_past_a_dead_upper_switch_ends_on_the_end_stop() {
   assertError("Motor stalled during homing");
 }
 
+// A switch that reads pressed part of the way (its wire opened) is not the end of the travel: homing
+// must not set its zero, or its top, there.
+static void test_homing_refuses_a_bottom_part_way_up() {
+  boot();
+  console("home");
+  TEST_ASSERT_TRUE(until([] { return drive() < 0 && world.height < 1500; }, 20000));
+  world.lowerWire = World::Wire::OFF;
+  TEST_ASSERT_TRUE(until(atRest, 200));
+  assertError("Homing travel 1");
+  TEST_ASSERT_TRUE(printed("too short - check both limit switches"));
+  TEST_ASSERT_FALSE(motion.isHomed());
+}
+
+static void test_homing_refuses_a_top_part_way_up() {
+  boot();
+  console("home");
+  TEST_ASSERT_TRUE(until([] { return world.height > 2400; }, 20000));
+  world.upperWire = World::Wire::OFF;
+  run(100);
+  world.upperWire = World::Wire::GOOD;
+  TEST_ASSERT_TRUE(until(atRest, 20000));
+  assertError("Homing travel 2");
+  TEST_ASSERT_FALSE(motion.isHomed());
+}
+
 static void test_an_unplugged_upper_switch_never_lets_it_rise() {
   world.upperWire = World::Wire::OFF;
   world.height = 1500;
@@ -381,6 +406,8 @@ void runMotionTests() {
   RUN_FRESH(test_a_jam_on_the_way_down);
   RUN_FRESH(test_error_refuses_every_move_until_it_is_cleared);
   RUN_FRESH(test_homing_past_a_dead_upper_switch_ends_on_the_end_stop);
+  RUN_FRESH(test_homing_refuses_a_bottom_part_way_up);
+  RUN_FRESH(test_homing_refuses_a_top_part_way_up);
   RUN_FRESH(test_an_unplugged_upper_switch_never_lets_it_rise);
   RUN_FRESH(test_down_past_a_dead_lower_switch_ends_in_error);
   RUN_FRESH(test_a_missed_lower_switch_stops_it_before_a_far_end_stop);

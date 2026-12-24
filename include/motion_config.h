@@ -34,6 +34,17 @@
 // Homing
 #define HOMING_BACKOFF_MAX_COUNTS 150    // Max travel down to get off the upper switch before homing calls it a fault
 
+// The least travel from switch to switch that homing accepts (1.1.1). The
+// switches are normally closed, so a wire that opens for a moment reads
+// pressed wherever the lift is; taken for the bottom, it would set the zero
+// there, and the lift would report itself down while the fan is still up.
+// Less than this ends homing in ERROR. Set it for the lift: about 6 % under
+// the shortest good homing. Good homings on this one measured 2,990 at first,
+// 2,936 and about 2,876 a week later. Every homing prints its travel ("Travel
+// distance"), and so does the ERROR; after a switch is moved, or on another
+// lift, this number must follow.
+#define HOMING_TRAVEL_MIN_COUNTS 2700
+
 // Homed #HLD: ERROR if the lower switch has not triggered driftAllowance()
 // counts below where homing found it (a switch whose signal is shorted to GND
 // never reads triggered): travel / DRIFT_TOLERANCE_TRAVEL_DIV, or
@@ -51,7 +62,8 @@
 // there only when the switch reads pressed at most this many counts above
 // home (any landing below home counts: the overrun check let it land). The
 // drift makes the switch read below home, never above it, so a press higher
-// up is a broken or flickering lower wire and the position is kept. Fixed: it
+// up is a broken or flickering lower wire and the position is kept (homing's
+// own bottom is checked by HOMING_TRAVEL_MIN_COUNTS). Fixed: it
 // never grows with the rise, never exceeds LOWER_SWITCH_OVERRUN_COUNTS, and
 // stays under the 100-count margin of a bottom check on the position, so a
 // lift stopped above it is never reported at home.

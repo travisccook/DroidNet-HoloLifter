@@ -154,7 +154,7 @@ int32_t backoffStart(bool unfinished, int32_t storedStart, int32_t position) {
 }
 
 bool travelPlausible(int32_t travel) {
-  return travel >= 2 * SOFT_LIMIT_MARGIN_MIN;
+  return travel >= HOMING_TRAVEL_MIN_COUNTS;
 }
 
 }  // namespace motionprofile

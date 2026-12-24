@@ -167,7 +167,10 @@ SignalBooster (below), or over Wi-Fi as a fallback.
    seconds of the restart the node appears on the WCBs.
 
 4. Connect the motor. Set a slow speed (`speed 60`), then `home`: the lift
-   finds the upper switch, then the lower one, and measures its travel. Try
+   finds the upper switch, then the lower one, and measures its travel. If it
+   ends in "Homing travel <n> too short" and both switches are fine, your lift
+   is shorter than ours: set HOMING_TRAVEL_MIN_COUNTS in
+   include/motion_config.h to about 6 % under <n>, and flash again. Try
    short moves (`up 500`, `down 500`) before full ones, and full ones before
    a higher speed.
 5. From a droid controller or a WCB console: `;wHoloLifter,#HLQ` asks for the

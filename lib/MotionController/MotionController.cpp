@@ -702,11 +702,11 @@ void MotionController::handleHoming() {
             DEBUG_PRINT(F("  Travel distance: "));
             DEBUG_PRINTLN(travelDistance);
 
-            // A broken lower wire reads "triggered" at once: stage 1 would
-            // "find" the lower switch right below the top
+            // A switch wire that opens reads "triggered" anywhere: neither
+            // end counts unless nearly the whole travel lies between them
             if (!motionprofile::travelPlausible(travelDistance)) {
                 char msg[64];
-                snprintf(msg, sizeof(msg), "Homing travel %ld too short - check lower switch wiring",
+                snprintf(msg, sizeof(msg), "Homing travel %ld too short - check both limit switches",
                          (long)travelDistance);
                 enterErrorState(msg);
                 return;

@@ -442,3 +442,24 @@ the lower switch, and P9, P10 and P16 pull a switch's wire.
           lift-height slider at its ends; 2940 needs a
           travel of 2,980 or more), then ;w15,#HLD and
           ;w15,#HLQ
+
+## 9. Firmware 1.1.1: safer moves and updates, not yet tried on hardware
+
+1.1.1 fixes what a code review found on 2026-12-23. It has passed the native
+tests, test_lift_firmware among them (section 1), and the Python tests: it
+has not been run on a lift. Until each step below has been done, treat its
+EXPECT column as what the code is meant to do, not as a result.
+
+On the bench over USB, the lift out of the droid, a hand on the power switch
+(R1 also on the droid, through a WCB, with anything on the lift's path opened
+and locked open first):
+
+    STEP  WHAT                                          EXPECT
+    ----  --------------------------------------------  ---------------------------------------
+    R1    home, three times; note "Travel distance"     homed=1 each time, the travel well over
+                                                        2,700 (HOMING_TRAVEL_MIN_COUNTS). If it
+                                                        is under 2,800, lower the constant
+                                                        before relying on this version
+    R2    home; while it lowers from the top, pull      ERROR "Homing travel <n> too short -
+          the lower switch's plug half way down;        check both limit switches", homed=0,
+          plug it back in, clear, home                  motor off; then a normal homing
