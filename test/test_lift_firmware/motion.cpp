@@ -1,0 +1,391 @@
+// Moves, stops and faults, run from the USB console.
+#include "harness.h"
+
+// ---- power-up -------------------------------------------------------------------
+
+static void test_power_up_moves_nothing() {
+  world.height = 1200;
+  world.watch();
+  boot();
+  run(3000);
+  TEST_ASSERT_EQUAL(IDLE, state());
+  TEST_ASSERT_FALSE(motion.isHomed());
+  TEST_ASSERT_FALSE(world.fan());
+  TEST_ASSERT_EQUAL(1200, lowest());
+  TEST_ASSERT_EQUAL(1200, highest());
+}
+
+static void test_a_motor_left_running_by_a_reset_stops_first() {
+  // Only the ESP32 restarted: the motor driver still holds the last drive
+  world.height = 500;
+  world.driver.write(Driver::ENABLE, 1);
+  world.driver.write(Driver::MA_DRIVE, 0x80 - 40);
+  world.speed = 570;
+  world.watch();
+  boot();
+  run(1000);
+  TEST_ASSERT_TRUE(stillAndOff());
+  TEST_ASSERT_LESS_THAN(530, highest());
+}
+
+// ---- homing ---------------------------------------------------------------------
+
+static void assertHomedJustAboveTheBottom() {
+  TEST_ASSERT_EQUAL(IDLE, state());
+  TEST_ASSERT_TRUE(motion.isHomed());
+  TEST_ASSERT_INT_WITHIN(20, SOFT_LIMIT_MARGIN, motion.getPosition());
+  TEST_ASSERT_TRUE(stillAndOff());
+  // Onto each switch once, never on to an end stop
+  TEST_ASSERT_GREATER_OR_EQUAL(travel(), highest());
+  TEST_ASSERT_LESS_THAN(travel() + 40, highest());
+  TEST_ASSERT_LESS_OR_EQUAL(0, lowest());
+  TEST_ASSERT_GREATER_THAN(-40, lowest());
+}
+
+static void test_home_from_the_bottom() {
+  boot();
+  homeLift();
+  run(500);
+  assertHomedJustAboveTheBottom();
+}
+
+static void test_home_from_half_way() {
+  world.height = 1500;
+  world.watch();
+  boot();
+  homeLift();
+  run(500);
+  assertHomedJustAboveTheBottom();
+}
+
+static void test_home_from_the_upper_switch_backs_off_and_finds_it_again() {
+  world.height = world.travel + 10;
+  world.watch();
+  boot();
+  homeLift();
+  run(500);
+  assertHomedJustAboveTheBottom();
+}
+
+// ---- moves ----------------------------------------------------------------------
+
+static void test_up_stops_at_the_soft_limit_short_of_the_switch() {
+  boot();
+  homeLift();
+  world.watch();
+  console("up");
+  TEST_ASSERT_EQUAL(MANUAL_UP, state());
+  TEST_ASSERT_TRUE(until(atRest, 15000));
+  run(500);
+  TEST_ASSERT_EQUAL(IDLE, state());
+  TEST_ASSERT_LESS_THAN(travel(), highest());
+  TEST_ASSERT_GREATER_THAN(travel() - 80, height());
+}
+
+static void test_up_before_homing_homes_first() {
+  world.height = 700;
+  boot();
+  console("up");
+  TEST_ASSERT_EQUAL(HOMING, state());
+  TEST_ASSERT_TRUE(until([] { return state() == MANUAL_UP; }, 30000));
+  TEST_ASSERT_TRUE(until(atRest, 15000));
+  TEST_ASSERT_TRUE(motion.isHomed());
+  TEST_ASSERT_GREATER_THAN(travel() - 80, height());
+}
+
+static void test_down_ends_on_the_lower_switch() {
+  boot();
+  homeLift();
+  console("up");
+  TEST_ASSERT_TRUE(until(atRest, 15000));
+  console("down");
+  TEST_ASSERT_EQUAL(MANUAL_DOWN, state());
+  world.watch();
+  TEST_ASSERT_TRUE(until(atRest, 15000));
+  run(500);
+  TEST_ASSERT_EQUAL(IDLE, state());
+  TEST_ASSERT_TRUE(onLowerSwitch());
+  TEST_ASSERT_GREATER_THAN(-40, lowest());
+}
+
+static void test_down_before_homing_ends_on_the_lower_switch_not_homed() {
+  world.height = 900;
+  boot();
+  console("down");
+  TEST_ASSERT_TRUE(until(atRest, 15000));
+  TEST_ASSERT_EQUAL(IDLE, state());
+  TEST_ASSERT_TRUE(onLowerSwitch());
+  TEST_ASSERT_INT_WITHIN(20, 0, motion.getPosition());
+  TEST_ASSERT_FALSE(motion.isHomed());
+}
+
+static void test_goto_reaches_its_target_both_ways() {
+  boot();
+  homeLift();
+  console("goto 1500");
+  TEST_ASSERT_TRUE(until(atRest, 15000));
+  run(300);
+  TEST_ASSERT_INT_WITHIN(15, 1500, motion.getPosition());
+  console("goto 600");
+  TEST_ASSERT_TRUE(until(atRest, 15000));
+  run(300);
+  TEST_ASSERT_INT_WITHIN(15, 600, motion.getPosition());
+}
+
+static void test_goto_outside_the_soft_limits_is_refused() {
+  boot();
+  homeLift();
+  TEST_ASSERT_NOT_EQUAL(std::string::npos, console("goto 5000").find("ERROR Target 5000 above upper limit"));
+  TEST_ASSERT_NOT_EQUAL(std::string::npos, console("goto 10").find("ERROR Target 10 below lower limit"));
+  run(300);
+  TEST_ASSERT_EQUAL(IDLE, state());
+}
+
+// A switch that presses early (a broken wire, or the lift counts less than it moves) ends the move
+// toward it there, and only that one.
+static void test_every_move_ends_on_the_switch_ahead() {
+  boot();
+  homeLift();
+  for (const char* move : {"up", "goto 2500"}) {
+    console(move);
+    run(600);
+    world.travel = world.height + 200;
+    TEST_ASSERT_TRUE_MESSAGE(until(atRest, 1500), move);
+    run(300);
+    TEST_ASSERT_EQUAL_MESSAGE(IDLE, state(), move);
+    TEST_ASSERT_INT_WITHIN_MESSAGE(60, travel(), height(), move);
+    world.travel = 2950;
+    console("down");
+    TEST_ASSERT_TRUE(until(atRest, 15000));
+  }
+  console("goto 2500");
+  until(atRest, 15000);
+  console("goto 300");
+  run(300);
+  world.lowerWire = World::Wire::OFF;
+  run(300);
+  TEST_ASSERT_EQUAL(IDLE, state());
+  TEST_ASSERT_TRUE(stillAndOff());
+  TEST_ASSERT_GREATER_THAN(1000, height());
+}
+
+static void test_turning_round_pauses_the_motor() {
+  boot();
+  homeLift();
+  console("up");
+  run(1500);
+  int before = drive();
+  TEST_ASSERT_GREATER_THAN(0, before);
+  world.typed += "down\n";
+  // Never straight from one direction to the other: the drive is 0 for REVERSAL_PAUSE_MS between them
+  uint32_t zeroMs = 0, longest = 0;
+  world.eachMs.push_back([&] { zeroMs = drive() == 0 ? zeroMs + 1 : 0; longest = std::max(longest, zeroMs); });
+  TEST_ASSERT_TRUE(until([] { return drive() < 0; }, 2000));
+  TEST_ASSERT_GREATER_OR_EQUAL(REVERSAL_PAUSE_MS - 10, longest);
+}
+
+// ---- stop -----------------------------------------------------------------------
+
+static void test_stop_cuts_the_motor_and_the_fan_at_once() {
+  boot();
+  homeLift();
+  console("relay on");
+  TEST_ASSERT_TRUE(world.fan());
+  for (const char* move : {"up", "goto 1500", "down", "home"}) {
+    console(move);
+    run(400);
+    TEST_ASSERT_NOT_EQUAL_MESSAGE(0, drive(), move);
+    console("relay on");
+    world.typed += "stop\n";
+    pass();
+    TEST_ASSERT_EQUAL_MESSAGE(0, drive(), move);
+    TEST_ASSERT_EQUAL_MESSAGE(STOPPED, state(), move);
+    TEST_ASSERT_FALSE_MESSAGE(world.fan(), move);
+    run(1000);
+    TEST_ASSERT_TRUE_MESSAGE(stillAndOff(), move);
+  }
+}
+
+static void test_a_stop_the_driver_missed_is_sent_again() {
+  boot();
+  homeLift();
+  console("up");
+  run(500);
+  world.loseWrites = 2;
+  console("stop");
+  TEST_ASSERT_TRUE(until([] { return drive() == 0; }, MOTOR_REFRESH_MS + 20));
+}
+
+// ---- faults ---------------------------------------------------------------------
+
+static void test_a_jam_stops_the_motor_and_the_fan() {
+  for (const char* move : {"up", "goto 1500", "home"}) {
+    if (!motion.isHomed()) { boot(); homeLift(); }
+    console("relay on");
+    console(move);
+    run(600);
+    world.jammed = true;
+    uint32_t from = world.ms;
+    TEST_ASSERT_TRUE_MESSAGE(until([] { return state() == ERROR; }, 1000), move);
+    TEST_ASSERT_LESS_OR_EQUAL_MESSAGE(STALL_THRESHOLD_MS + 40, world.ms - from, move);
+    assertError("Motor stalled");
+    world.jammed = false;
+    console("clear");
+    console("down");
+    until(atRest, 15000);
+    if (!motion.isHomed()) homeLift();
+  }
+}
+
+static void test_a_jam_on_the_way_down() {
+  boot();
+  homeLift();
+  console("up");
+  until(atRest, 15000);
+  console("down");
+  run(600);
+  world.jammed = true;
+  TEST_ASSERT_TRUE(until([] { return state() == ERROR; }, 1000));
+  assertError("Motor stalled");
+}
+
+static void test_error_refuses_every_move_until_it_is_cleared() {
+  boot();
+  homeLift();
+  console("up");
+  run(600);
+  world.jammed = true;
+  until([] { return state() == ERROR; }, 1000);
+  world.jammed = false;
+  world.watch();
+  for (const char* move : {"up", "down", "home", "goto 1500", "up 100", "down 100", "stop"}) {
+    console(move);
+    run(300);
+    TEST_ASSERT_EQUAL_MESSAGE(ERROR, state(), move);
+    TEST_ASSERT_TRUE_MESSAGE(stillAndOff(), move);
+  }
+  TEST_ASSERT_INT_WITHIN(1, highest(), lowest());
+  console("clear");
+  TEST_ASSERT_EQUAL(IDLE, state());
+  console("down");
+  TEST_ASSERT_EQUAL(MANUAL_DOWN, state());
+}
+
+static void test_homing_past_a_dead_upper_switch_ends_on_the_end_stop() {
+  world.upperWire = World::Wire::GROUNDED;
+  boot();
+  console("home");
+  TEST_ASSERT_TRUE(until(atRest, 20000));
+  assertError("Motor stalled during homing");
+}
+
+static void test_an_unplugged_upper_switch_never_lets_it_rise() {
+  world.upperWire = World::Wire::OFF;
+  world.height = 1500;
+  world.watch();
+  boot();
+  console("home");
+  TEST_ASSERT_TRUE(until(atRest, 20000));
+  assertError("Homing back-off too long");
+  TEST_ASSERT_EQUAL(1500, highest());
+}
+
+static void test_down_past_a_dead_lower_switch_ends_in_error() {
+  boot();
+  homeLift();
+  console("up");
+  until(atRest, 15000);
+  world.lowerWire = World::Wire::GROUNDED;
+  console("down");
+  TEST_ASSERT_TRUE(until(atRest, 20000));
+  assertError("Lower switch did not trigger (stalled)");
+}
+
+static void test_a_missed_lower_switch_stops_it_before_a_far_end_stop() {
+  world.endBelow = 600;
+  boot();
+  homeLift();
+  world.lowerWire = World::Wire::GROUNDED;
+  console("down");
+  TEST_ASSERT_TRUE(until(atRest, 20000));
+  assertError("Lower switch did not trigger - check");
+  TEST_ASSERT_GREATER_THAN(-220, lowest());
+}
+
+static void test_both_switches_pressed_is_a_wiring_fault() {
+  boot();
+  homeLift();
+  console("up");
+  run(600);
+  world.upperWire = world.lowerWire = World::Wire::OFF;   // their common GND came off
+  TEST_ASSERT_TRUE(until([] { return state() == ERROR; }, 100));
+  assertError("Both limit switches triggered");
+  console("clear");
+  for (const char* move : {"up", "down", "home", "goto 1500"}) {
+    console(move);
+    assertError("Both limit switches triggered");
+    console("clear");
+  }
+}
+
+static void test_homing_has_a_time_limit() {
+  world.travel = 30000;
+  world.height = 100;
+  boot();
+  console("home");
+  uint32_t from = world.ms;
+  TEST_ASSERT_TRUE(until(atRest, 60000));
+  assertError("Homing timeout");
+  TEST_ASSERT_UINT32_WITHIN(100, HOMING_TIMEOUT_MS, world.ms - from);
+}
+
+static void test_every_other_move_has_a_time_limit() {
+  world.travel = 40000;
+  world.height = 39000;
+  boot();
+  console("down");   // not homed: at the homing-down speed until the switch
+  uint32_t from = world.ms;
+  TEST_ASSERT_TRUE(until(atRest, 60000));
+  assertError("Movement timeout");
+  TEST_ASSERT_UINT32_WITHIN(100, MOVEMENT_TIMEOUT_MS, world.ms - from);
+}
+
+static void test_no_motor_driver_is_an_error_that_stays() {
+  world.bus = World::Bus::SILENT;
+  boot();
+  assertError("Motor driver not found");
+  world.bus = World::Bus::GOOD;
+  console("clear");
+  console("up");
+  run(300);
+  assertError("Motor driver not found");
+}
+
+void runMotionTests() {
+  RUN_FRESH(test_power_up_moves_nothing);
+  RUN_FRESH(test_a_motor_left_running_by_a_reset_stops_first);
+  RUN_FRESH(test_home_from_the_bottom);
+  RUN_FRESH(test_home_from_half_way);
+  RUN_FRESH(test_home_from_the_upper_switch_backs_off_and_finds_it_again);
+  RUN_FRESH(test_up_stops_at_the_soft_limit_short_of_the_switch);
+  RUN_FRESH(test_up_before_homing_homes_first);
+  RUN_FRESH(test_down_ends_on_the_lower_switch);
+  RUN_FRESH(test_down_before_homing_ends_on_the_lower_switch_not_homed);
+  RUN_FRESH(test_goto_reaches_its_target_both_ways);
+  RUN_FRESH(test_goto_outside_the_soft_limits_is_refused);
+  RUN_FRESH(test_every_move_ends_on_the_switch_ahead);
+  RUN_FRESH(test_turning_round_pauses_the_motor);
+  RUN_FRESH(test_stop_cuts_the_motor_and_the_fan_at_once);
+  RUN_FRESH(test_a_stop_the_driver_missed_is_sent_again);
+  RUN_FRESH(test_a_jam_stops_the_motor_and_the_fan);
+  RUN_FRESH(test_a_jam_on_the_way_down);
+  RUN_FRESH(test_error_refuses_every_move_until_it_is_cleared);
+  RUN_FRESH(test_homing_past_a_dead_upper_switch_ends_on_the_end_stop);
+  RUN_FRESH(test_an_unplugged_upper_switch_never_lets_it_rise);
+  RUN_FRESH(test_down_past_a_dead_lower_switch_ends_in_error);
+  RUN_FRESH(test_a_missed_lower_switch_stops_it_before_a_far_end_stop);
+  RUN_FRESH(test_both_switches_pressed_is_a_wiring_fault);
+  RUN_FRESH(test_homing_has_a_time_limit);
+  RUN_FRESH(test_every_other_move_has_a_time_limit);
+  RUN_FRESH(test_no_motor_driver_is_an_error_that_stays);
+}

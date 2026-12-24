@@ -1,0 +1,166 @@
+// Runs the lift's own firmware (src/ and lib/, compiled unchanged) against the simulated lift in
+// test/fakes: boot() is a power-up, run() lets loop() go round, console() types a USB command, and
+// a Wcb talks to it over the mesh with the WCBs' own packets.
+#ifndef LIFT_HARNESS_H
+#define LIFT_HARNESS_H
+#include <Arduino.h>
+#include <ESP32Encoder.h>
+#include <Preferences.h>
+#include <unity.h>
+#include <functional>
+#include <string>
+#include <vector>
+#include "MotionController.h"
+#include "MotorControl.h"
+#include "WcbNode.h"
+#include "config.h"
+
+void setup();                       // src/main.cpp
+void loop();
+extern MotionController motion;
+extern MotorControl     motor;
+
+constexpr uint8_t LIFT_ID = 15;
+
+// ---- running it ---------------------------------------------------------------
+
+inline void boot() {
+  try { setup(); } catch (Restarted&) {}
+}
+
+// One pass of loop() (about 10 ms). False once the firmware has restarted.
+inline bool pass() {
+  if (world.restarted) return false;
+  try { loop(); } catch (Restarted&) {}
+  return !world.restarted;
+}
+
+inline void run(uint32_t ms) {
+  for (uint32_t from = world.ms; world.ms - from < ms;) {
+    if (!pass()) return;
+  }
+}
+
+// Runs until `done`, at most `ms`. Whether it came true.
+inline bool until(const std::function<bool()>& done, uint32_t ms) {
+  for (uint32_t from = world.ms; !done();) {
+    if (world.ms - from >= ms || !pass()) return done();
+  }
+  return true;
+}
+
+// One console line, carried out. What the firmware printed meanwhile.
+inline std::string console(const std::string& line) {
+  size_t from = world.printed.size();
+  world.typed += line + "\n";
+  pass();
+  return world.printed.substr(from);
+}
+
+inline bool printed(const char* text) { return world.printed.find(text) != std::string::npos; }
+
+// ---- where things stand ---------------------------------------------------------
+
+inline MotionState state() { return motion.getState(); }
+inline bool atRest() { return !motion.isMoving(); }
+inline int  drive() { return world.driver.drive(); }      // what the motor really gets
+inline int  height() { return (int)lround(world.height); }   // where the platform really is
+inline int  lowest() { return (int)lround(world.lowest); }   // since world.watch()
+inline int  highest() { return (int)lround(world.highest); }
+inline int  travel() { return (int)lround(world.travel); }
+inline bool onLowerSwitch() { return world.height <= 0; }
+inline bool stillAndOff() { return drive() == 0 && fabs(world.speed) < 1; }
+
+// Homed from wherever it stands, at rest just above the lower switch.
+inline void homeLift() {
+  console("home");
+  TEST_ASSERT_TRUE_MESSAGE(until([] { return atRest(); }, 30000), "homing did not end");
+  TEST_ASSERT_TRUE_MESSAGE(motion.isHomed(), motion.getErrorMessage());
+}
+
+inline void assertError(const char* start) {
+  TEST_ASSERT_EQUAL_MESSAGE(ERROR, state(), "not in ERROR");
+  TEST_ASSERT_EQUAL_STRING(start, std::string(motion.getErrorMessage()).substr(0, strlen(start)).c_str());
+  TEST_ASSERT_EQUAL_MESSAGE(0, drive(), "the motor is driven in ERROR");
+  TEST_ASSERT_FALSE_MESSAGE(world.fan(), "the fan has power in ERROR");
+}
+
+// ---- the mesh -------------------------------------------------------------------
+
+constexpr const char* MESH_PASSWORD = "bench";
+constexpr uint8_t OCT2 = 0x11, OCT3 = 0x22;
+
+// Before boot(): the lift has its mesh settings, as after "mesh pw" and "mesh oct".
+inline void configureMesh() {
+  Preferences p;
+  p.begin("hlmesh", false);
+  p.putString("pw", MESH_PASSWORD);
+  p.putUChar("oct2", OCT2);
+  p.putUChar("oct3", OCT3);
+}
+
+// A WCB on the lift's mesh. It sends as the WCBs do: every line acknowledged by the lift, and sent
+// again until it is.
+class Wcb : public wcb::WcbPlatform {
+ public:
+  std::vector<std::string> heard;   // lines from the lift: broadcasts and those to this WCB alone
+
+  explicit Wcb(uint8_t id) : id_(id) {
+    wcb::WcbConfig c;
+    c.oct2 = OCT2;
+    c.oct3 = OCT3;
+    c.id = id;
+    strcpy(c.password, MESH_PASSWORD);
+    node.begin(c, *this);
+    wcb::nodeMac(OCT2, OCT3, LIFT_ID, liftMac_);
+    world.onAir.push_back([this](const uint8_t* data, size_t len) { node.ingest(liftMac_, data, len); });
+    world.eachMs.push_back([this] { poll(); });
+  }
+  void say(const char* line) { TEST_ASSERT_TRUE(node.send(LIFT_ID, line)); }
+  // The lift's last line that starts so, or ""
+  std::string last(const char* start) const {
+    for (size_t i = heard.size(); i-- > 0;) {
+      if (heard[i].compare(0, strlen(start), start) == 0) return heard[i];
+    }
+    return "";
+  }
+  // Asks, and returns the answer that starts so
+  std::string ask(const char* line, const char* start) {
+    heard.clear();
+    say(line);
+    until([&] { return !last(start).empty(); }, 1000);
+    return last(start);
+  }
+
+  wcb::WcbNode node;
+  uint32_t nowMs() override { return world.ms; }
+  bool addPeer(const uint8_t*) override { return true; }
+  bool send(const uint8_t*, const uint8_t* data, size_t len) override {
+    uint8_t mac[6];
+    wcb::nodeMac(OCT2, OCT3, id_, mac);
+    if (world.toLift) world.toLift(mac, data, len);
+    return true;
+  }
+
+ private:
+  void poll() {
+    node.poll();
+    uint8_t from;
+    char line[wcb::COMMAND_FIELD + 1];
+    while (node.popCommand(from, line, sizeof(line))) heard.push_back(line);
+  }
+  uint8_t id_;
+  uint8_t liftMac_[6];
+};
+
+// ---- the tests --------------------------------------------------------------------
+
+// Each test runs in its own process: the firmware keeps its state in globals, so a new process is
+// the power switch between two tests.
+void runFresh(void (*test)(), const char* name, const char* file, int line);
+#define RUN_FRESH(test) runFresh(test, #test, __FILE__, __LINE__)
+
+void runMotionTests();   // motion.cpp
+void runMeshTests();     // mesh.cpp
+
+#endif

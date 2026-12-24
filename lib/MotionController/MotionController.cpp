@@ -213,7 +213,7 @@ bool MotionController::gotoPosition(int32_t target) {
             // Set error message but don't change state
             snprintf(errorMessage, sizeof(errorMessage),
                      "Target %ld below lower limit %ld",
-                     target, softLimitLower);
+                     (long)target, (long)softLimitLower);
             return false;
         }
 
@@ -228,7 +228,7 @@ bool MotionController::gotoPosition(int32_t target) {
             // Set error message but don't change state
             snprintf(errorMessage, sizeof(errorMessage),
                      "Target %ld above upper limit %ld",
-                     target, softLimitUpper);
+                     (long)target, (long)softLimitUpper);
             return false;
         }
     }

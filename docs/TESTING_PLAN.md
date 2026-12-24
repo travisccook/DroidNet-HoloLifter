@@ -6,11 +6,13 @@ right.
 
 ## 1. Native unit tests (no hardware)
 
-The pure C++ libraries are tested on the computer with PlatformIO's native
-environment and Unity:
+The pure C++ libraries, and since 1.1.1 the whole firmware against a simulated
+lift, are tested on the computer with PlatformIO's native environment and
+Unity:
 
     pio test -e native                 every suite
     pio test -e native -f "test_wcb_*"   one family (quote the pattern)
+    pio test -e native -f test_lift_firmware   every move, fault and mesh line
 
     SUITE                 COVERS
     -------------------   ----------------------------------------------
@@ -34,12 +36,23 @@ environment and Unity:
                           (shared logic; only the HoloFan uses it)
     test_wcb_*            WCB mesh client: packets, CRC, peers, WDP,
                           retries, sequence window, send queue, RTERM
+    test_lift_firmware    src/ and lib/ unchanged, through setup() and
+                          loop(): homing, moves, stops, faults, switch and
+                          I2C failures, mesh lines from a WCB, updates
+
+test_lift_firmware runs against the headers in test/fakes, which stand in for
+the Arduino and ESP-IDF ones: a motor driver with its registers and failsafe,
+the platform with its end stops, the encoder, the two switches and their
+wires, the relay, NVS, the radio and the update slots. Each test is a process
+of its own, so it starts from a power-up (macOS and Linux only: it uses
+fork()). Speeds and distances in the simulation come from the lift; how the
+real driver, wires and radio behave still has to be seen on the bench.
 
 test/i2c_scanner is an on-hardware sketch and is never built natively.
 
 The tools have Python tests (tools/test_hlcon.py with a fake serial port,
 tools/test_check_private.py). tools/test_holomesh_hlqd.py reads
-src/HoloMesh.cpp, which needs the Arduino core and so has no native test, and
+src/HoloMesh.cpp and
 checks that the #HLQD answer goes to the asking WCB as an ensured unicast
 (WcbNode::send(sender, text)), never as a broadcast and whatever #HLZP says.
 tools/test_motion_down.py does the same for
