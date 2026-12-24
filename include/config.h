@@ -12,13 +12,11 @@
 #include "motion_config.h"  // motion constants (also used by the native tests)
 
 // ===== Firmware Version =====
-#define HOLOLIFTER_VERSION_BASE "1.1.0"   // the lift guard: an opt-in refusal to rise without a fresh numbered
-                                          // permission from one node; #HLQD answers 1 for a lift lowering onto its
-                                          // switch; a repeated mesh #HLD while lowering is not run again; the
-                                          // counting drift: re-zero / re-anchor where a homed move or goto meets its
-                                          // switch, an overrun check sized to the travel and the rise since then, a
-                                          // stall below home as the missed switch, #HLX after it drops homing.
-                                          // Plus firmware updates over the WCB mesh relay (lib/RelayOta).
+#define HOLOLIFTER_VERSION_BASE "1.1.1"   // a code review's fixes: homing refuses a travel that is too short, a rise
+                                          // stops when the lower switch never lets go, the motor driver's failsafe,
+                                          // a jam ends the move however often it is repeated, a move right after
+                                          // #HLS runs, the radio is tried again at power-up, an update is kept only
+                                          // after 2 minutes, and no other board's image is taken over Wi-Fi
 // The version the lift announces is the base plus the commit it was built from, as
 // scripts/build_version.py stamps it ("-dirty" for an uncommitted tree), so two builds never share
 // one; tools/make_release.py checks that the image carries it.
@@ -26,7 +24,7 @@
 #define HOLOLIFTER_COMMIT "unknown"
 #endif
 #define HOLOLIFTER_VERSION HOLOLIFTER_VERSION_BASE "-" HOLOLIFTER_COMMIT
-#define HOLOLIFTER_DATE    "2026-12-12"
+#define HOLOLIFTER_DATE    "2026-12-23"
 
 // ===== Hardware Pin Assignments =====
 
