@@ -249,6 +249,56 @@ static void test_a_jam_on_the_way_down() {
   assertError("Motor stalled");
 }
 
+// The same command again and again (a dragged slider, a held button) must not keep the motor
+// pushing into a jam.
+static void test_a_repeated_move_does_not_hide_a_jam() {
+  for (const char* move : {"up", "goto 2500", "home", "down", "goto 300"}) {
+    if (!motion.isHomed()) { boot(); homeLift(); }
+    console("goto 1500");
+    TEST_ASSERT_TRUE(until(atRest, 15000));
+    console(move);
+    run(600);
+    TEST_ASSERT_NOT_EQUAL_MESSAGE(0, drive(), move);
+    world.jammed = true;
+    uint32_t from = world.ms;
+    while (state() != ERROR && world.ms - from < 5000) { console(move); run(100); }
+    TEST_ASSERT_LESS_OR_EQUAL_MESSAGE(STALL_THRESHOLD_MS + 60, world.ms - from, move);
+    assertError("Motor stalled");
+    world.jammed = false;
+    console("clear");
+    if (!motion.isHomed()) homeLift();
+  }
+}
+
+// ... nor one that only repeats what homing is to do next
+static void test_a_repeated_raise_does_not_hide_a_jam_while_homing() {
+  world.height = 1500;
+  boot();
+  console("up");
+  TEST_ASSERT_TRUE(until([] { return drive() < 0; }, 20000));   // homing, on its way down
+  run(300);
+  world.jammed = true;
+  uint32_t from = world.ms;
+  while (state() != ERROR && world.ms - from < 5000) { console("up"); run(100); }
+  TEST_ASSERT_LESS_OR_EQUAL(STALL_THRESHOLD_MS + 60, world.ms - from);
+  assertError("Motor stalled during homing");
+}
+
+// A slider dragged to and fro for longer than one move may take is many moves
+static void test_a_slider_dragged_for_a_minute_never_times_out() {
+  boot();
+  homeLift();
+  console("goto 1500");
+  TEST_ASSERT_TRUE(until(atRest, 15000));
+  console("speed 50");
+  for (uint32_t from = world.ms; world.ms - from < 60000;) {
+    // Turned round long before the target, so the lift never rests
+    console(height() < 1500 ? "goto 2900" : "goto 100");
+    run(500);
+    TEST_ASSERT_EQUAL_MESSAGE(MOVING_TO_TARGET, state(), motion.getErrorMessage());
+  }
+}
+
 static void test_error_refuses_every_move_until_it_is_cleared() {
   boot();
   homeLift();
@@ -604,6 +654,9 @@ void runMotionTests() {
   RUN_FRESH(test_a_stop_the_driver_missed_is_sent_again);
   RUN_FRESH(test_a_jam_stops_the_motor_and_the_fan);
   RUN_FRESH(test_a_jam_on_the_way_down);
+  RUN_FRESH(test_a_repeated_move_does_not_hide_a_jam);
+  RUN_FRESH(test_a_repeated_raise_does_not_hide_a_jam_while_homing);
+  RUN_FRESH(test_a_slider_dragged_for_a_minute_never_times_out);
   RUN_FRESH(test_error_refuses_every_move_until_it_is_cleared);
   RUN_FRESH(test_homing_past_a_dead_upper_switch_ends_on_the_end_stop);
   RUN_FRESH(test_homing_refuses_a_bottom_part_way_up);

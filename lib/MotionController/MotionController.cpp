@@ -106,10 +106,6 @@ bool MotionController::moveUp(int32_t distance) {
         return false;
     }
 
-    // Reset stall detection to avoid false positive at start
-    lastPosition = ENCODER_READ(encoder);
-    lastPositionTime = millis();
-
     // If distance specified, use gotoPosition for relative move
     if (distance > 0) {
         // Before homing the position means nothing: refuse, don't guess
@@ -141,6 +137,7 @@ bool MotionController::moveUp(int32_t distance) {
         return true;
     }
 
+    restartStallClock();
     setState(MANUAL_UP);
     stateStartTime = millis();  // movement timeout runs from this command
     return true;
@@ -150,10 +147,6 @@ bool MotionController::moveDown(int32_t distance) {
     if (state == ERROR || checkWiring()) {
         return false;
     }
-
-    // Reset stall detection to avoid false positive at start
-    lastPosition = ENCODER_READ(encoder);
-    lastPositionTime = millis();
 
     // If distance specified, use gotoPosition for relative move
     if (distance > 0) {
@@ -180,6 +173,7 @@ bool MotionController::moveDown(int32_t distance) {
         DEBUG_PRINTLN(F("DOWN before homing - slow speed to lower switch"));
     }
 
+    restartStallClock();
     setState(MANUAL_DOWN);
     stateStartTime = millis();  // movement timeout runs from this command
     return true;
@@ -252,10 +246,7 @@ bool MotionController::gotoPosition(int32_t target) {
     targetPosition = target;
     moveDir = dir;
 
-    // Reset stall detection to avoid false positive at start
-    lastPosition = ENCODER_READ(encoder);
-    lastPositionTime = millis();
-
+    restartStallClock();
     setState(MOVING_TO_TARGET);
     stateStartTime = millis();  // movement timeout runs from this command
     return true;
@@ -313,10 +304,20 @@ bool MotionController::home() {
     lowerLimitCalibrated = false;
     upperLimitCalibrated = false;
 
-    // Reset stall detection to avoid false positive at start
+    restartStallClock();
+    return true;
+}
+
+void MotionController::restartStallClock() {
+    // A move that starts from rest is not stalled yet. One that takes over a
+    // running motor keeps its clock: the same line twice a second would
+    // otherwise push a jammed lift on for ever (1.1.1). Turning round
+    // restarts it in setMotorSpeed()
+    if (isMoving() && currentSpeed != 0) {
+        return;
+    }
     lastPosition = ENCODER_READ(encoder);
     lastPositionTime = millis();
-    return true;
 }
 
 bool MotionController::clearError() {

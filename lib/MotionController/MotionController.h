@@ -326,6 +326,7 @@ private:
 
     bool checkLimits(int8_t dir);  // Stop if a limit switch blocks commanded direction dir
     bool checkStall();            // Detect stalled motor
+    void restartStallClock();     // A move starts now; no change if the motor already runs
     bool checkMoveTimeout();      // A move ran longer than MOVEMENT_TIMEOUT_MS -> ERROR; true if faulted
     bool checkSoftLimits(int8_t direction);  // Check software position limits for given direction (+1=up, -1=down, 0=both)
     void enterErrorState(const char* message);

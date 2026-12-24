@@ -120,7 +120,8 @@ Motion (silent):
                     short of its switch, stopped in the same ERROR on every
                     later #HLD without moving.)
                     Every move ends in ERROR if the motor stalls (no encoder
-                    movement for 0.5 s) or runs longer than 30 s. "Motor
+                    movement for 0.5 s, however often the line is repeated
+                    meanwhile: 1.1.1) or runs longer than 30 s. "Motor
                     driver not found" cannot be cleared: fix the wiring and
                     restart. A move that has risen 200 counts with the lower
                     switch still reading pressed ends in ERROR too (1.1.1,

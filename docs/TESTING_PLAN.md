@@ -479,3 +479,6 @@ and locked open first):
     R7    clear, down; then pull the Qwiic plug, put    the lift rises: a move switches a
           it back in, and up                            restarted driver on again (before:
                                                         "Motor stalled" until `enable`)
+    R8    homed, resting on the lower switch: disable,  ERROR "Motor stalled" about 0.5 s after
+          then goto 2000 typed again and again, twice   the first goto, however often it is
+          a second or faster                            repeated; clear, enable
