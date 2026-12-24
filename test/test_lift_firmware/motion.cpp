@@ -401,15 +401,16 @@ static void lowerInVain() {
 // Homing can meet a false top as well: the upper switch's wire opened for a moment. Back on its lower
 // switch the lift can't tell which of the two ends was wrong, so it doesn't call itself down until it
 // has homed. The raise that homes it must work at once: the show clears an error only when it lowers.
+static uint32_t upperOffMs = 0;
 static void test_after_a_false_top_a_raise_homes_it_again() {
   boot();
   console("home");
   TEST_ASSERT_TRUE(until([] { return height() > 1500; }, 20000));
   world.upperWire = World::Wire::OFF;
-  run(200);
+  run(upperOffMs);
   world.upperWire = World::Wire::GOOD;
   TEST_ASSERT_TRUE(until(atRest, 20000));
-  assertError("Homing travel ");
+  assertError(upperOffMs < 1000 ? "Homing travel " : "Both limit switches triggered");   // still off as it lands
   TEST_ASSERT_TRUE(onLowerSwitch());
   TEST_ASSERT_FALSE(saysDown());
   lowerInVain();
@@ -1141,7 +1142,7 @@ void runMotionTests() {
   RUN_FRESH(test_a_homing_stopped_on_its_way_down_is_no_landing);
   RUN_FRESH(test_trips_to_the_top_do_not_wear_the_height_away);
   RUN_FRESH(test_trips_onto_the_switch_do_not_add_up_to_a_height);
-  RUN_FRESH(test_after_a_false_top_a_raise_homes_it_again);
+  for (uint32_t ms : {200, 15000}) { upperOffMs = ms; RUN_FRESH(test_after_a_false_top_a_raise_homes_it_again); }
   RUN_FRESH(test_a_loose_wire_near_where_it_was_switched_on_is_no_bottom);
   RUN_FRESH(test_a_travel_just_too_short_still_lands);
   for (int at : {0, 2600}) {

@@ -517,11 +517,12 @@ and locked open first):
                                                         moving
     R2a   then plug it back in; clear, down, and ask    it lowers onto the switch, homed=0;
                                                         ;V,liftdown,1
-    R2b   home; while it rises, half way up, pull       it turns round there, lands on the lower
-          the upper switch's plug and put it back       switch and ends in the same ERROR; the
-          in; clear, down, and ask; up (it homes        down does not move it, no ERROR,
-          first: anything over the lift open),          ;V,liftdown,0; the up homes and rises;
-          down, and ask                                 after the last down ;V,liftdown,1
+    R2b   home; while it rises, half way up, pull       it turns round there and lands on the
+          the upper switch's plug and put it back       lower switch in the same ERROR ("Both
+          in; clear, down, and ask; up (it homes        limit switches triggered" if the plug is
+          first: anything over the lift open),          still out); the down does not move it, no
+          down, and ask                                 ERROR, ;V,liftdown,0; the up homes and
+                                                        rises; after the last down ;V,liftdown,1
     R3    restart it down, lower switch unplugged;      it stops about 200 counts up in ERROR
           up                                            "Lower switch still pressed - check its
                                                         plug"; hl #HLQDliftdown answers 0
