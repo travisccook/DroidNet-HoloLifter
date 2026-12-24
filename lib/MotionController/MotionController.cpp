@@ -1161,9 +1161,13 @@ void MotionController::setState(MotionState newState) {
         if (state == HOMING) {
             cancelPendingMoves();
         }
+        bool wasMoving = isMoving();
         previousState = state;
         state = newState;
         stateStartTime = millis();
+        if (isMoving() && !wasMoving) {
+            motor.ensureEnabled();  // the driver may have restarted alone since the last move
+        }
 
         if (newState == MANUAL_UP || newState == MANUAL_DOWN) {
             switchSeenOpen = false;  // not yet seen the switch ahead open in this move

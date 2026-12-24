@@ -451,6 +451,141 @@ static void test_no_motor_driver_is_an_error_that_stays() {
   assertError("Motor driver not found");
 }
 
+// ---- the motor driver on its I2C wires ----------------------------------------------
+
+// The driver keeps driving what it was last told. When nothing reaches it any more (a wire of its
+// cable, or a firmware that hangs) it has to stop the motor by itself.
+static void test_a_motor_the_lift_can_no_longer_reach_stops_by_itself() {
+  for (World::Bus fault : {World::Bus::SILENT, World::Bus::STUCK}) {
+    for (const char* move : {"up", "down"}) {
+      if (!motion.isHomed()) { boot(); homeLift(); }
+      console("speed 255");
+      console(strcmp(move, "up") == 0 ? "down" : "up");
+      TEST_ASSERT_TRUE(until(atRest, 15000));
+      console("relay on");
+      console(move);
+      run(700);
+      TEST_ASSERT_NOT_EQUAL(0, drive());
+      world.bus = fault;
+      TEST_ASSERT_TRUE_MESSAGE(until([] { return drive() == 0; }, MOTOR_FAILSAFE_MS + 60), move);
+      TEST_ASSERT_TRUE_MESSAGE(until([] { return state() == ERROR; }, 2000), move);
+      run(3000);
+      assertError("Motor stalled");
+      world.bus = World::Bus::GOOD;
+      run(300);
+      TEST_ASSERT_TRUE(stillAndOff());
+      console("clear");
+    }
+  }
+}
+
+static void test_a_firmware_that_hangs_leaves_no_motor_running() {
+  boot();
+  homeLift();
+  console("up");
+  run(700);
+  TEST_ASSERT_GREATER_THAN(0, drive());
+  world.run(MOTOR_FAILSAFE_MS + 20);   // no loop() any more
+  TEST_ASSERT_EQUAL(0, drive());
+}
+
+static void test_the_failsafe_never_cuts_into_a_move() {
+  boot();
+  world.driver.reg[Driver::FSAFE_FAULTS] = 0;
+  homeLift();
+  for (const char* line : {"up", "down", "goto 1500", "speed 60", "goto 2500", "down"}) {
+    console(line);
+    TEST_ASSERT_TRUE_MESSAGE(until(atRest, 30000), line);
+    TEST_ASSERT_EQUAL_MESSAGE(IDLE, state(), line);
+  }
+  run(5000);
+  TEST_ASSERT_EQUAL(0, world.driver.reg[Driver::FSAFE_FAULTS]);
+}
+
+// Only the driver lost its power for a moment: it comes back with its outputs off and no failsafe.
+static void test_a_driver_that_restarted_works_again_at_the_next_move() {
+  boot();
+  homeLift();
+  world.driver.powerOn();
+  run(300);
+  console("up");
+  TEST_ASSERT_TRUE(until(atRest, 15000));
+  TEST_ASSERT_EQUAL_MESSAGE(IDLE, state(), motion.getErrorMessage());
+  TEST_ASSERT_GREATER_THAN(travel() - 80, height());
+  console("down");
+  run(500);
+  world.driver.powerOn();   // in the middle of a move: it ends in ERROR, and the next one works
+  TEST_ASSERT_TRUE(until([] { return state() == ERROR; }, 1000));
+  assertError("Motor stalled");
+  console("clear");
+  console("down");
+  TEST_ASSERT_TRUE(until(atRest, 15000));
+  TEST_ASSERT_EQUAL(IDLE, state());
+  TEST_ASSERT_TRUE(onLowerSwitch());
+  TEST_ASSERT_NOT_EQUAL(0, world.driver.reg[Driver::FSAFE_TIME]);
+}
+
+static void test_a_driver_switched_off_by_hand_stays_off() {
+  boot();
+  homeLift();
+  console("disable");
+  for (const char* move : {"up", "down", "home"}) {
+    console(move);
+    TEST_ASSERT_TRUE(until(atRest, 2000));
+    assertError("Motor stalled");
+    TEST_ASSERT_EQUAL(0, world.driver.reg[Driver::ENABLE]);
+    console("clear");
+  }
+  console("enable");
+  homeLift();
+}
+
+// The driver's failsafe restarts its I2C port now and then while an ESP32 boots: one missed answer
+// must not leave the lift without a motor until somebody restarts it.
+static void test_a_driver_that_misses_the_first_question_is_found() {
+  world.bus = World::Bus::SILENT;
+  world.eachMs.push_back([] { if (world.ms == 1015) world.bus = World::Bus::GOOD; });
+  boot();
+  TEST_ASSERT_EQUAL_MESSAGE(IDLE, state(), motion.getErrorMessage());
+  homeLift();
+}
+
+// Before an update over the mesh the driver must say that it is off. No answer is not a yes,
+// whatever the library makes of it.
+static void test_the_driver_is_off_only_when_it_says_so() {
+  boot();
+  homeLift();
+  TEST_ASSERT_TRUE(motor.maintDisableConfirmed());
+  TEST_ASSERT_EQUAL(0, world.driver.reg[Driver::ENABLE]);
+  motor.maintRestore();
+  TEST_ASSERT_EQUAL(1, world.driver.reg[Driver::ENABLE]);
+  world.garbage = 0x00;
+  for (World::Bus fault : {World::Bus::SILENT, World::Bus::STUCK}) {
+    world.bus = fault;
+    TEST_ASSERT_FALSE(motor.maintDisableConfirmed());
+  }
+  world.bus = World::Bus::GOOD;
+  world.loseWrites = 5;   // the stop and the "off" of two tries
+  TEST_ASSERT_TRUE(motor.maintDisableConfirmed());
+}
+
+// Switched off for an update or for maintenance, no move switches it on.
+static void test_no_move_switches_on_a_driver_held_off() {
+  boot();
+  homeLift();
+  motor.maintDisable();
+  console("up");
+  TEST_ASSERT_TRUE(until(atRest, 2000));
+  assertError("Motor stalled");
+  TEST_ASSERT_EQUAL(0, world.driver.reg[Driver::ENABLE]);
+  motor.maintRestore();
+  console("clear");
+  world.driver.powerOn();   // given back: a move looks after a restarted driver again
+  console("up");
+  TEST_ASSERT_TRUE(until(atRest, 15000));
+  TEST_ASSERT_GREATER_THAN(travel() - 80, height());
+}
+
 void runMotionTests() {
   RUN_FRESH(test_power_up_moves_nothing);
   RUN_FRESH(test_a_motor_left_running_by_a_reset_stops_first);
@@ -483,4 +618,12 @@ void runMotionTests() {
   RUN_FRESH(test_homing_has_a_time_limit);
   RUN_FRESH(test_every_other_move_has_a_time_limit);
   RUN_FRESH(test_no_motor_driver_is_an_error_that_stays);
+  RUN_FRESH(test_a_motor_the_lift_can_no_longer_reach_stops_by_itself);
+  RUN_FRESH(test_a_firmware_that_hangs_leaves_no_motor_running);
+  RUN_FRESH(test_the_failsafe_never_cuts_into_a_move);
+  RUN_FRESH(test_a_driver_that_restarted_works_again_at_the_next_move);
+  RUN_FRESH(test_a_driver_switched_off_by_hand_stays_off);
+  RUN_FRESH(test_a_driver_that_misses_the_first_question_is_found);
+  RUN_FRESH(test_the_driver_is_off_only_when_it_says_so);
+  RUN_FRESH(test_no_move_switches_on_a_driver_held_off);
 }

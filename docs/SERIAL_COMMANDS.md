@@ -127,7 +127,10 @@ Motion (silent):
                     error=Lower_switch_still_pressed_-_check_its_plug), and
                     so does every move after #HLX, down included, until the
                     switch reads open: plug it in, #HLX, #HLD. Before, such
-                    a lift rose to the top, where no command could lower it
+                    a lift rose to the top, where no command could lower it.
+                    The motor driver stops the motor by itself when it has
+                    heard nothing from the ESP32 for 0.5 s (1.1.1: a broken
+                    I2C wire, a firmware that hangs)
 
 With the guard on (1.1.0, "Permission to rise" below), #HLU, #HLH and an
 upward #HLG from a WCB run only from the guard node while it holds a
@@ -165,7 +168,10 @@ Configuration (silent; speed and margin auto-save):
                     a stored value out of range is clamped on load.
                     (Before config v2 the margin was applied twice; a stored
                     v1 margin is doubled on load to keep the same stops.)
-    #HLON / #HLOF   motor driver enable / disable
+    #HLON / #HLOF   motor driver enable / disable. A driver that restarted
+                    alone is switched on again by the next move (1.1.1;
+                    before, only #HLON or a reboot did that), but never
+                    after #HLOF
     #HLSAVE         save config to flash
     #HLLOAD         reload config from flash
     #HLCFGRST       reset config to defaults

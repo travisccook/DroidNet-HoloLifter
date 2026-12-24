@@ -470,3 +470,12 @@ and locked open first):
     R4    then clear, down; plug the switch in,         the first down ends in the same ERROR
           clear, down                                   without moving; the last one lands on
                                                         the switch
+    R5    up, and half way hold the ESP32's RESET       the motor stops within about half a
+          button down for 3 s                           second, while the button is still held
+                                                        (the driver's own failsafe,
+                                                        MOTOR_FAILSAFE_MS); before, it ran on
+    R6    speed 50; home, up, down                      no stutter and no "Motor stalled": the
+                                                        failsafe never cuts into a move
+    R7    clear, down; then pull the Qwiic plug, put    the lift rises: a move switches a
+          it back in, and up                            restarted driver on again (before:
+                                                        "Motor stalled" until `enable`)

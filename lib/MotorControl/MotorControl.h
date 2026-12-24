@@ -64,6 +64,14 @@ public:
     void enable();
 
     /**
+     * Before a move starts: drive 0, then the driver on again. A driver that
+     * restarted on its own (a dip in its supply, a loose plug) comes back
+     * with its outputs off, and every move would stall. Does nothing after
+     * disable(), nor between maintDisable() and maintRestore().
+     */
+    void ensureEnabled();
+
+    /**
      * Disable motor driver
      */
     void disable();
@@ -80,7 +88,8 @@ public:
      * maintDisable(), then read the driver-enable register back (I2C can
      * lose a write) and retry up to 3 times. True if the driver reads back
      * as disabled, or no driver was found at begin() (nothing to drive).
-     * Used before a firmware update over the mesh relay may start.
+     * A driver that does not answer is not a yes. Used before a firmware
+     * update over the mesh relay may start.
      */
     bool maintDisableConfirmed();
 
@@ -120,6 +129,17 @@ private:
     uint32_t lastWriteMs;       // millis() of the last drive write (for the refresh)
     bool initialized;           // Initialization flag
     bool wantEnabled;           // enable()/disable() as last asked by the user
+    bool heldOff;               // maintDisable() until maintRestore(): no move switches the driver on
+
+    /**
+     * The driver's outputs on, with its failsafe set
+     */
+    void switchOn();
+
+    /**
+     * One register, or -1 if the driver did not answer
+     */
+    int readBack(uint8_t reg);
 
     /**
      * Convert signed speed to SCMD drive level and direction

@@ -11,7 +11,7 @@
  * Constructor
  */
 MotorControl::MotorControl(uint8_t address)
-    : i2cAddress(address), currentSpeed(0), lastWriteMs(0), initialized(false), wantEnabled(true) {
+    : i2cAddress(address), currentSpeed(0), lastWriteMs(0), initialized(false), wantEnabled(true), heldOff(false) {
 }
 
 /**
@@ -23,8 +23,14 @@ bool MotorControl::begin() {
     motorDriver.settings.I2CAddress = i2cAddress;
 
     // Initialize motor driver
-    // begin() returns ID_WORD (0xA9) if successful
+    // begin() returns ID_WORD (0xA9) if successful. Asked up to three times:
+    // the driver's failsafe (switchOn) restarts its I2C port while an ESP32
+    // boots, and one missed answer would leave the lift without a motor
     uint8_t result = motorDriver.begin();
+    for (uint8_t i = 0; i < 2 && result != 0xA9; i++) {
+        delay(20);
+        result = motorDriver.begin();
+    }
     if (result != 0xA9) {
         DEBUG_PRINTLN(F("ERROR: Motor driver init failed!"));
         initialized = false;
@@ -50,18 +56,7 @@ bool MotorControl::begin() {
     // before an ESP32 reset (stop() below would be a no-op: not initialized yet)
     motorDriver.setDrive(0, 0, 0);
 
-    // SCMD failsafe deliberately left OFF (FSAFE_TIME 0x76 = 0x00, its
-    // default). Per the SCMD datasheet: FSAFE_TIME is the watchdog timeout
-    // in 10 ms units (0 = off), any received I2C byte feeds it, and on
-    // timeout FSAFE_CTRL (default 0x11) centres the drive (no drive) and
-    // re-inits the expansion port, counting a hit in FSAFE_FAULTS. Before
-    // enabling it (e.g. >= 500 ms; setSpeed and the rest supervision write at
-    // least every MOTOR_REFRESH_MS), check the blocking paths against the
-    // timeout (homing delay(100)s, EEPROM commits, maintenance mode, OTA)
-    // and note that isFault() treats any FSAFE_FAULTS count as a fault.
-
-    // Enable motor driver
-    motorDriver.enable();
+    switchOn();
 
     initialized = true;
     currentSpeed = 0;
@@ -70,6 +65,39 @@ bool MotorControl::begin() {
     DEBUG_PRINTLN(F("Motor driver initialized successfully"));
 
     return true;
+}
+
+/**
+ * The driver's outputs on, its failsafe first
+ */
+void MotorControl::switchOn() {
+    // The SCMD keeps driving what it was last told, and nobody checks that a
+    // stop arrives (SCMD::writeRegister ignores endTransmission()). FSAFE_TIME
+    // makes it stop the motor by itself (drive 0x80) after that long without
+    // a byte from us: a broken I2C wire, or a firmware that hangs. In 10 ms
+    // steps, 0 = off, which is what every power-up of the driver leaves; what
+    // happens on a timeout is FSAFE_CTRL's power-up value (drive kill, I2C
+    // ports restarted). The outputs stay enabled, and the next drive we send
+    // is taken as usual. From SparkFun's driver firmware and its library's
+    // Run-timeDiagnostics example, not yet tried on the lift.
+    // The drive or the stop is sent at least every MOTOR_REFRESH_MS, moving
+    // or not; the longest pass of loop() measured on the lift was 49 ms.
+    static_assert(MOTOR_FAILSAFE_MS >= 3 * MOTOR_REFRESH_MS, "two lost refreshes must not stop a move");
+    static_assert(MOTOR_FAILSAFE_MS % 10 == 0 && MOTOR_FAILSAFE_MS / 10 <= 255, "one byte, in 10 ms steps");
+    motorDriver.writeRegister(SCMD_FSAFE_TIME, MOTOR_FAILSAFE_MS / 10);
+    motorDriver.enable();
+}
+
+/**
+ * Before a move: the driver as begin() left it, in case it restarted alone
+ */
+void MotorControl::ensureEnabled() {
+    if (!initialized || !wantEnabled || heldOff) {
+        return;
+    }
+
+    stop();
+    switchOn();
 }
 
 /**
@@ -162,7 +190,7 @@ void MotorControl::enable() {
     }
 
     wantEnabled = true;
-    motorDriver.enable();
+    switchOn();
     DEBUG_PRINTLN(F("Motor driver enabled"));
 }
 
@@ -184,6 +212,7 @@ void MotorControl::disable() {
  * Maintenance mode: driver off, and back to what the user last asked for
  */
 void MotorControl::maintDisable() {
+    heldOff = true;
     if (!initialized) {
         return;
     }
@@ -199,20 +228,32 @@ bool MotorControl::maintDisableConfirmed() {
     }
     for (int i = 0; i < 3; i++) {
         maintDisable();
-        if (motorDriver.readRegister(SCMD_DRIVER_ENABLE) == 0x00) {
+        if (readBack(SCMD_DRIVER_ENABLE) == 0x00) {
             return true;
         }
     }
     return false;
 }
 
+int MotorControl::readBack(uint8_t reg) {
+    // Not SCMD::readRegister(): when no byte comes it returns a variable that
+    // was never set, which may well read as the answer hoped for
+    Wire.beginTransmission(i2cAddress);
+    Wire.write(reg);
+    if (Wire.endTransmission() != 0 || Wire.requestFrom(i2cAddress, (size_t)1) != 1) {
+        return -1;
+    }
+    return Wire.read();
+}
+
 void MotorControl::maintRestore() {
+    heldOff = false;
     if (!initialized || !wantEnabled) {
         return;
     }
 
     stop();
-    motorDriver.enable();
+    switchOn();
     DEBUG_PRINTLN(F("Motor driver enabled"));
 }
 
