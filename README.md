@@ -92,7 +92,6 @@ a simulated lift included. It fixes what a code review found:
   ESP32 for half a second, and is switched on again before a move if it has
   restarted on its own.
 - Repeating a move no longer keeps the motor pushing into a jam.
-- A move sent right after #HLS runs.
 - The mesh radio is tried again when it fails at power-up.
 - An update is kept only after it has run for 2 minutes, and another board's
   image is refused over Wi-Fi too.

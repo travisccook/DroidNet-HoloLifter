@@ -61,61 +61,69 @@ static void test_a_mesh_stop_drops_the_moves_queued_before_it() {
   TEST_ASSERT_LESS_THAN(100, height());
 }
 
-// What comes after the stop is meant to run, however close behind it
-static void test_a_move_right_after_a_mesh_stop_runs() {
-  Wcb wcb(1);
-  bootWithMesh(wcb);
-  wcb.say("#HLU");
-  TEST_ASSERT_TRUE(until([] { return state() == MANUAL_UP; }, 500));
-  TEST_ASSERT_TRUE(until(atRest, 15000));
-  wcb.say("#HLG1500");
-  run(400);
-  wcb.say("#HLH");      // before the stop: dropped
-  wcb.say("#HLS");
-  wcb.say("#HLD");
-  TEST_ASSERT_TRUE(until([] { return state() == MANUAL_DOWN; }, 100));
-  TEST_ASSERT_TRUE(until(atRest, 15000));
-  TEST_ASSERT_EQUAL(IDLE, state());
-  TEST_ASSERT_TRUE(onLowerSwitch());
-  TEST_ASSERT_TRUE(motion.isHomed());
-}
-
-static void test_the_last_of_two_mesh_stops_counts() {
+// On purpose: a move that arrives in the same pass of loop() as a #HLS (about 10 ms) never runs, before
+// the stop or behind it, whoever sent it. One that was already on its way must not start the lift again.
+static void test_a_mesh_stop_drops_every_move_that_arrives_with_it() {
   Wcb wcb(1), other(2);
   bootWithMesh(wcb);
-  wcb.say("#HLS");
-  wcb.say("#HLH");
-  other.say("#HLS");
-  run(1000);
-  TEST_ASSERT_EQUAL(STOPPED, state());
-  TEST_ASSERT_LESS_THAN(100, height());
-  TEST_ASSERT_TRUE_MESSAGE(motion.isHomed(), "the #HLH before the last stop ran");
+  for (Wcb* mover : {&wcb, &other}) {
+    for (const char* move : {"#HLU", "#HLD", "#HLH", "#HLG1500"}) {
+      for (const char* place : {"before", "behind", "between two of"}) {
+        char what[64];
+        snprintf(what, sizeof(what), "%s %s the #HLS, from WCB %d", move, place, mover == &wcb ? 1 : 2);
+        wcb.say("#HLU");
+        run(600);
+        TEST_ASSERT_GREATER_THAN_MESSAGE(0, drive(), what);
+        if (strcmp(place, "before") != 0) wcb.say("#HLS");
+        mover->say(move);
+        if (strcmp(place, "behind") != 0) wcb.say("#HLS");
+        pass();
+        TEST_ASSERT_EQUAL_MESSAGE(0, drive(), what);
+        run(100);
+        world.watch();
+        run(1500);
+        TEST_ASSERT_EQUAL_MESSAGE(STOPPED, state(), what);
+        TEST_ASSERT_TRUE_MESSAGE(stillAndOff(), what);
+        TEST_ASSERT_INT_WITHIN_MESSAGE(2, lowest(), highest(), what);
+        TEST_ASSERT_TRUE_MESSAGE(motion.isHomed(), what);
+        mover->say("#HLD");   // pressed again, it runs
+        TEST_ASSERT_TRUE_MESSAGE(until([] { return state() == MANUAL_DOWN; }, 100), what);
+        TEST_ASSERT_TRUE_MESSAGE(until(atRest, 15000), what);
+        TEST_ASSERT_TRUE_MESSAGE(onLowerSwitch(), what);
+      }
+    }
+  }
 }
 
-// The second stop finds the lift's 8 places taken: it is not queued, so nobody can tell which moves
-// came before it. None runs.
-static void test_a_mesh_stop_that_was_not_queued_drops_every_move() {
+// The move has the last of the lift's 8 places, and the stop finds none
+static void test_a_mesh_stop_drops_a_move_at_the_end_of_a_full_queue() {
   Wcb wcb(1), other(2);
   bootWithMesh(wcb);
+  for (int i = 0; i < 4; i++) wcb.say("#HLP");
+  for (int i = 0; i < 3; i++) other.say("#HLP");
+  other.say("#HLU");
   wcb.say("#HLS");
-  wcb.say("#HLU");
-  for (int i = 0; i < 3; i++) { wcb.say("#HLP"); other.say("#HLP"); }
-  other.say("#HLS");
   run(300);
   TEST_ASSERT_EQUAL(STOPPED, state());
+  TEST_ASSERT_TRUE(stillAndOff());
   TEST_ASSERT_LESS_THAN(100, height());
 }
 
-// The guard node stops the lift and asks for the next rise in one breath
-static void test_a_permission_asked_for_right_after_a_stop_holds() {
+// A permission to rise that arrives with a stop ends with it, the guard node's own too
+static void test_a_permission_that_arrives_with_a_mesh_stop_ends_with_it() {
   Wcb guard(2);
   bootWithMesh(guard);
   guard.say("#HLAG2");
   run(100);
   guard.say("#HLS");
   guard.say("#HLA7,60,p,@");
-  TEST_ASSERT_TRUE(until([&] { return guard.last("@V,p,") == "@V,p,1"; }, 500));
+  run(100);
   guard.say("#HLU");
+  run(500);
+  TEST_ASSERT_EQUAL(STOPPED, state());
+  TEST_ASSERT_LESS_THAN(100, height());
+  TEST_ASSERT_EQUAL_STRING("@V,q,1", guard.ask("#HLA8,60,q,@", "@V,q,").c_str());
+  guard.say("#HLU");   // asked for again, it holds
   TEST_ASSERT_TRUE(until([] { return state() == MANUAL_UP; }, 500));
 }
 
@@ -305,10 +313,9 @@ void runMeshTests() {
   RUN_FRESH(test_mesh_lines_move_the_lift);
   RUN_FRESH(test_a_mesh_stop_cuts_the_motor_and_the_fan_at_once);
   RUN_FRESH(test_a_mesh_stop_drops_the_moves_queued_before_it);
-  RUN_FRESH(test_a_move_right_after_a_mesh_stop_runs);
-  RUN_FRESH(test_the_last_of_two_mesh_stops_counts);
-  RUN_FRESH(test_a_mesh_stop_that_was_not_queued_drops_every_move);
-  RUN_FRESH(test_a_permission_asked_for_right_after_a_stop_holds);
+  RUN_FRESH(test_a_mesh_stop_drops_every_move_that_arrives_with_it);
+  RUN_FRESH(test_a_mesh_stop_drops_a_move_at_the_end_of_a_full_queue);
+  RUN_FRESH(test_a_permission_that_arrives_with_a_mesh_stop_ends_with_it);
   RUN_FRESH(test_a_mesh_stop_gets_through_a_full_queue);
   RUN_FRESH(test_the_mesh_cannot_move_a_lift_in_error);
   RUN_FRESH(test_the_answers_say_where_the_lift_is);

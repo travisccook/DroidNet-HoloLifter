@@ -204,8 +204,10 @@ done, treat its EXPECT column as what the code is meant to do, not as a result.
                                                         relay off
     N10   not homed: #HLU, #HLU again while homing      homing is not started again; the lift
                                                         goes up once it is done
-    N11   #HLS, then #HLU at once, several times        every #HLU moves the lift (a WCB's
-                                                        retry of the #HLS must not stop it)
+    N11   #HLS, then #HLU at once, in a line of its     every #HLU moves the lift (a WCB's
+          own, several times                            retry of the #HLS must not stop it).
+                                                        Only one that lands within about 10 ms
+                                                        of the #HLS is dropped, on purpose (R9)
     N12   disable, mesh maint 1, POST /api/done         the motor driver stays disabled
     N13   enable, mesh maint 1, POST /api/done          the motor driver is enabled again
     N14   OTA with a WCB switched on                    "[ota] new image marked valid" once a
@@ -535,7 +537,10 @@ open first, and the guard node asked for permission if the guard is on):
 
     STEP  SEND                                          EXPECT
     ----  --------------------------------------------  ---------------------------------------
-    R9    while it rises: ;w15,#HLS^;w15,#HLD           it stops, then lowers onto its switch
+    R9    while it rises: ;w15,#HLS^;w15,#HLD,          it stops and stays stopped: a move that
+          then #HLD on its own                          lands within about 10 ms of a #HLS is
+                                                        dropped on purpose (one that lands
+                                                        later runs); the last #HLD lowers it
 
 Updates (docs/RELAY_OTA_BENCH.md or docs/MAINTENANCE_API.md for the way in;
 nothing moves):

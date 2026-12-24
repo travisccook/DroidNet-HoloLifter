@@ -14,9 +14,9 @@
 // ===== Firmware Version =====
 #define HOLOLIFTER_VERSION_BASE "1.1.1"   // a code review's fixes: homing refuses a travel that is too short, a rise
                                           // stops when the lower switch never lets go, the motor driver's failsafe,
-                                          // a jam ends the move however often it is repeated, a move right after
-                                          // #HLS runs, the radio is tried again at power-up, an update is kept only
-                                          // after 2 minutes, and no other board's image is taken over Wi-Fi
+                                          // a jam ends the move however often it is repeated, the radio is tried
+                                          // again at power-up, an update is kept only after 2 minutes, and no other
+                                          // board's image is taken over Wi-Fi
 // The version the lift announces is the base plus the commit it was built from, as
 // scripts/build_version.py stamps it ("-dirty" for an uncommitted tree), so two builds never share
 // one; tools/make_release.py checks that the image carries it.
