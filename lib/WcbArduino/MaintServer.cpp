@@ -5,6 +5,7 @@
 #include <WiFi.h>
 #include <atomic>
 #include <esp_ota_ops.h>
+#include "RelayOtaCore.h"
 
 namespace maintserver {
 
@@ -15,6 +16,7 @@ static std::atomic<bool>     s_done{false};
 static std::atomic<bool>     s_reboot{false};
 static bool                  s_otaOk = false;
 static const char*           s_otaRefused = nullptr;   // our own reason; else Update.errorString()
+static relayota::MarkerScan  s_marker;                 // this firmware's marker, in the image as it comes
 static char                  s_node[25] = {0};
 static char                  s_fw[28] = {0};
 
@@ -41,7 +43,8 @@ static bool onTrial() {
   return run && esp_ota_get_state_partition(run, &st) == ESP_OK && st == ESP_OTA_IMG_PENDING_VERIFY;
 }
 
-// Streams the raw request body into the inactive OTA slot.
+// Streams the raw request body into the inactive OTA slot. Like the relay, it takes only an image that
+// holds this firmware's marker: another board's would start, never hear #HL, and never roll back.
 static void otaBody() {
   HTTPRaw& raw = s_server.raw();
   switch (raw.status) {
@@ -49,12 +52,15 @@ static void otaBody() {
       int len = s_server.clientContentLength();
       s_otaRefused = onTrial() ? "the last update is still on trial: wait 2 minutes" : nullptr;
       s_otaOk = !s_otaRefused && len > 0 && Update.begin((size_t)len);
+      s_marker.reset();
       break;
     }
     case RAW_WRITE:
+      s_marker.feed(raw.buf, (uint16_t)raw.currentSize);
       if (s_otaOk && Update.write(raw.buf, raw.currentSize) != raw.currentSize) s_otaOk = false;
       break;
     case RAW_END:
+      if (s_otaOk && !s_marker.found()) { s_otaRefused = "not a HoloLifter image"; s_otaOk = false; }
       if (s_otaOk) s_otaOk = Update.end(false);   // verifies the image, sets the boot slot
       else if (Update.isRunning()) Update.abort();
       break;

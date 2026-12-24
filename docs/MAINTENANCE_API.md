@@ -159,7 +159,11 @@ moves. (Host-tested; not yet tried on a lift.)
          400 {"ok":false,"err":"length"}
          500 {"ok":false,"err":"<reason>"}   nothing changed, still serving
              HoloLifter 1.1.1: also "the last update is still on trial: wait
-             2 minutes" ("After an OTA" below)
+             2 minutes" ("After an OTA" below), and "not a HoloLifter image":
+             like the relay, it takes only an image that holds the marker
+             DROIDNET-IMAGE:HoloLifter:thingplus, so no other board's
+             firmware. Releases before relay OTA (1.1.0 without a commit in
+             its version, and older) do not hold it: USB only
 
     POST /api/done
          200 {"ok":true}            the node returns to the mesh

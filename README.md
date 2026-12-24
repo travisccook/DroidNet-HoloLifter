@@ -343,6 +343,8 @@ switched on for 2 minutes after it.** The new image must hear the mesh within
 
 release/hololifter.bin is the built image of the version in
 release/manifest.json; your own build is .pio/build/esp32thing_plus/firmware.bin.
+Since 1.1.1 an image for another board is refused here too ("not a HoloLifter
+image").
 
 The new image must reach the mesh within 30 s of booting, or it rolls back to
 the previous one on its own. "Reach" means it received a frame from another

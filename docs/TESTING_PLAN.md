@@ -504,3 +504,5 @@ nothing moves):
           send another                                  refused to start") and over Wi-Fi ("the
                                                         last update is still on trial"); the
                                                         lift keeps running 1.1.1
+    R13   in maintenance mode, POST another classic     500 "not a HoloLifter image"; still
+          ESP32 board's .bin (a WCB's) to /api/ota      there: POST /api/done, then #HLI

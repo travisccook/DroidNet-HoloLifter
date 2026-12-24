@@ -132,6 +132,36 @@ static void test_no_update_over_wifi_while_on_trial() {
   TEST_ASSERT_TRUE(until([] { return world.restarted; }, 1000));
 }
 
+// Another board's firmware for the same chip would start and stay: nobody could reach the lift again
+static void test_another_boards_image_is_refused_over_wifi() {
+  Wcb wcb(1);
+  configureMesh();
+  boot();
+  enterMaintenance();
+  for (const char* marker : {"", "DROIDNET-IMAGE:HoloFan:x", "DROIDNET-IMAGE:HoloLifter:thingplu"}) {
+    // an upload of our own that broke off after its marker says nothing about the next file
+    TEST_ASSERT_EQUAL(0, world.http->post("/api/ota", image(), 5700));
+    TEST_ASSERT_EQUAL_MESSAGE(500, world.http->post("/api/ota", image(marker)), marker);
+    TEST_ASSERT_EQUAL_STRING("{\"ok\":false,\"err\":\"not a HoloLifter image\"}", world.http->answer.c_str());
+    TEST_ASSERT_FALSE(world.slotChosen);
+  }
+  run(1000);
+  TEST_ASSERT_FALSE(world.restarted);
+  TEST_ASSERT_EQUAL(200, world.http->post("/api/done", ""));   // and the lift is still there
+  TEST_ASSERT_TRUE(until([] { return world.toLift != nullptr; }, 5000));
+  TEST_ASSERT_NOT_EQUAL(0, wcb.ask("#HLQ", "#HL:STATUS").size());
+}
+
+static void test_our_own_image_is_taken_wherever_its_marker_lies() {
+  configureMesh();
+  boot();
+  enterMaintenance();
+  std::string own = "\xE9" + std::string(HTTP_RAW_BUFLEN - 12, 'D') + relayota::IMAGE_MARKER + std::string(100, 'b');   // across two blocks
+  TEST_ASSERT_EQUAL(200, world.http->post("/api/ota", own));
+  TEST_ASSERT_TRUE(world.slotChosen);
+  TEST_ASSERT_TRUE(until([] { return world.restarted; }, 1000));
+}
+
 static void test_a_version_kept_before_is_left_alone() {
   configureMesh();
   boot();          // no WCB in range, no update: nothing to prove
@@ -151,5 +181,7 @@ void runUpdateTests() {
   RUN_FRESH(test_a_new_version_that_finds_no_settings_goes_back);
   RUN_FRESH(test_a_lift_updated_over_wifi_without_a_mesh_keeps_its_new_version);
   RUN_FRESH(test_no_update_over_wifi_while_on_trial);
+  RUN_FRESH(test_another_boards_image_is_refused_over_wifi);
+  RUN_FRESH(test_our_own_image_is_taken_wherever_its_marker_lies);
   RUN_FRESH(test_a_version_kept_before_is_left_alone);
 }
