@@ -108,7 +108,9 @@ def build_manifest(image, version, commit, env=DEFAULT_ENV, factory=None):
         "toolchain": TOOLCHAIN,
         "tested_on_hardware": False,
         "ota_requires": "a WCB switched on and in range (the new image must hear the mesh within "
-                        "30 s of booting, or it rolls back), and the lift standing still",
+                        "30 s of booting, or it rolls back), the lift standing still, and its power "
+                        "left on for 2 minutes after the update (a restart before that brings the "
+                        "old version back)",
         "ota": {
             "method": "wcb-relay",
             "packet_types": {"begin": 20, "data": 21, "ack": 22, "end": 23, "abort": 24},
@@ -117,9 +119,10 @@ def build_manifest(image, version, commit, env=DEFAULT_ENV, factory=None):
         "files": {"ota": _file_entry(bin_name(env), image)},
     }
     if env == DEFAULT_ENV:
-        # mesh_ota_send.py asks after END; #HL:INFO replies need "mesh reply on" (the default).
+        # mesh_ota_send.py asks after END; #HL:INFO replies need "mesh reply on" (the default). It
+        # asks once the new image's trial is over (lib/RelayOta/UpdateTrial.h): only then is it kept.
         m["confirm"] = {"ask": ";w{target},#HLI", "expect": r"ver={version}(?:\s|$)",
-                        "after_s": 45, "tries": 4, "every_s": 10}
+                        "after_s": 135, "tries": 4, "every_s": 10}
     if factory:
         m["files"]["factory"] = _file_entry("hololifter" + suffix(env) + ".factory.bin", factory)
     return m

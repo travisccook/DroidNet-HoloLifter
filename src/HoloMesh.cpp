@@ -18,6 +18,7 @@
 #include "RelayOtaCore.h"
 #include "RelayOtaTask.h"
 #include "TermTee.h"
+#include "UpdateTrial.h"
 #include "ValidityGate.h"
 #include "WcbNode.h"
 #include "config.h"
@@ -49,6 +50,8 @@ static MeshRadio          s_radio;
 static bool               s_radioUp = false;
 static maint::MaintFsm    s_maint;
 static maint::ValidityGate s_gate;
+static relayota::UpdateTrial s_trial;
+static bool               s_canUpdate = false;  // the next update can reach this version
 static std::atomic<bool>  s_stop{false};
 // The senders of the early #HLS lines behind s_stop, one bit each (bit 31 for
 // any id above 30). Written on the radio task before s_stop.
@@ -59,6 +62,13 @@ static GuardPrefs         s_guardStore;
 static lift::LiftGuard    s_guard(s_guardStore);
 
 // ---- helpers ----------------------------------------------------------------
+
+// What the bootloader's own entry says about the running image
+static bool imageIs(esp_ota_img_states_t state) {
+  const esp_partition_t* run = esp_ota_get_running_partition();
+  esp_ota_img_states_t st = ESP_OTA_IMG_UNDEFINED;
+  return run && esp_ota_get_state_partition(run, &st) == ESP_OK && st == state;
+}
 
 static lift::State liftState(MotionState m) {
   switch (m) {
@@ -347,8 +357,7 @@ void holoMeshSetup() {
   s_guard.begin();
   const esp_partition_t* run = esp_ota_get_running_partition();
   if (run) strncpy(s_slot, run->label, sizeof(s_slot) - 1);
-  esp_ota_img_states_t st = ESP_OTA_IMG_UNDEFINED;
-  bool pending = run && esp_ota_get_state_partition(run, &st) == ESP_OK && st == ESP_OTA_IMG_PENDING_VERIFY;
+  bool onTrial = imageIs(ESP_OTA_IMG_PENDING_VERIFY);
 
   // Every image, the rollback-test one included, must carry the marker: the relay refuses an
   // image without it at END. Printing it keeps it linked even where the OTA code is not.
@@ -356,8 +365,12 @@ void holoMeshSetup() {
 
   configstore::load(s_cfg, DEFAULT_ID, DEFAULT_ALIAS);
   s_radioCfg = s_cfg;
-  s_gate.begin(pending, s_cfg.password[0] != '\0', false, millis());
-  if (pending) Console.println(F("[ota] new image: must reach the mesh within 30 s or it rolls back"));
+  const bool wifi = s_cfg.profile[0].ssid[0] || s_cfg.profile[1].ssid[0];
+  s_gate.begin(onTrial, relayota::trialNeedsMesh(s_cfg.password[0] != '\0', wifi), false, millis());
+  s_trial.begin(onTrial, millis());
+  s_canUpdate = !s_cfg.password[0];                   // over Wi-Fi then; with a mesh: the relay task, below
+  if (onTrial) Console.println(F("[ota] new image on trial: must reach the mesh within 30 s and run for 2 minutes; "
+                                 "a restart before that brings the old one back"));
 
   if (!s_cfg.password[0]) {
     Console.println(F("[mesh] OFF: no mesh password set (USB: mesh pw <password>, then mesh restart)"));
@@ -380,7 +393,7 @@ void holoMeshSetup() {
   strncpy(s_wcb.identity.hwRev, "ThingPlus", sizeof(s_wcb.identity.hwRev) - 1);
   strncpy(s_wcb.identity.caps, "lift.motor holo.power", sizeof(s_wcb.identity.caps) - 1);
   s_node.setPeekHook(onPeek, nullptr);                // before begin(): ingest reads it unlocked
-  relayotatask::start(s_radioCfg);                    // before the radio: it installs the frame tap
+  s_canUpdate = relayotatask::start(s_radioCfg);      // before the radio: it installs the frame tap
   s_meshWanted = true;
   if (!meshStart()) Console.println(F("[mesh] start FAILED (see messages above); tried again every 5 s"));
 }
@@ -477,8 +490,7 @@ void holoMeshLoop() {
   if (s_node.started() && s_radio.macOk() && s_radio.v2() && s_node.counters().rxOk > 0) s_gate.meshUp();
   switch (s_gate.poll(millis())) {
     case maint::Verdict::VALID:
-      esp_ota_mark_app_valid_cancel_rollback();
-      Console.println(F("[ota] new image marked valid"));
+      s_trial.meshHeard();
       break;
     case maint::Verdict::INVALID:
       Console.println(F("[ota] mesh not up within 30 s: rolling back"));
@@ -489,6 +501,14 @@ void holoMeshLoop() {
       break;
     case maint::Verdict::NONE:
       break;
+  }
+  if (s_trial.keep(s_canUpdate, !motion.isMoving(), millis())) {
+    // The call erases this image's entry, then writes it. If only the erase worked, every later call
+    // finds the old image's entry alone, already valid, and reports success: so ask this image's own.
+    const bool kept = esp_ota_mark_app_valid_cancel_rollback() == ESP_OK && imageIs(ESP_OTA_IMG_VALID);
+    if (kept) Console.println(F("[ota] new image marked valid"));
+    else Console.println(F("[ota] ERROR: the new image could not be marked valid; tried again in 30 s"));
+    s_trial.marked(kept, millis());
   }
   s_guard.tick(millis(), snapshot());   // expiry and ERROR end before any queued line is taken
   uint8_t sender;

@@ -153,6 +153,13 @@ class Wcb : public wcb::WcbPlatform {
   uint8_t liftMac_[6];
 };
 
+// Into maintenance mode, for an update over Wi-Fi: then world.http->post(...)
+inline void enterMaintenance() {
+  console("mesh ssid 1 bench");
+  console("mesh maint 1");
+  TEST_ASSERT_TRUE(until([] { return printed("[maint] serving"); }, 5000));
+}
+
 // ---- the tests --------------------------------------------------------------------
 
 // Each test runs in its own process: the firmware keeps its state in globals, so a new process is
@@ -162,5 +169,6 @@ void runFresh(void (*test)(), const char* name, const char* file, int line);
 
 void runMotionTests();   // motion.cpp
 void runMeshTests();     // mesh.cpp
+void runUpdateTests();   // updates.cpp
 
 #endif

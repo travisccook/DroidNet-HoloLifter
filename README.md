@@ -229,7 +229,8 @@ Queries:
     #HLI  -> #HL:INFO ver=<firmware> board=ESP32ThingPlus slot=<app0|app1> guard=<node> hw=<n> perm=<n|0>
     #HL?  -> #HL:HELP <one-line command list>
 
-    #HLR            reboot (stops the lift first; homing is lost)
+    #HLR            reboot (stops the lift first; homing is lost). Within 2
+                    minutes of an update it brings the old version back
 
 Is the lift down? (1.0.3, not yet tried on a lift):
 
@@ -310,7 +311,8 @@ motor driver is off and commands that would move the lift, turn the driver on
 or change its settings are refused ("updating"); #HLS, queries and the
 holofan relay still work. The lift keeps its old firmware until the whole
 image has arrived and verified; an image for another board is refused. The
-same 30 s rollback rule as below applies, so keep a WCB in range.
+new version is on trial at first, as below: keep a WCB in range, and leave the
+lift switched on for 2 minutes after the update.
 
 Checked on one lift in a droid on 2026-12-14 (docs/RELAY_OTA_BENCH.md steps 0
 to 6; each step's result is in release/README.md, "Bench results"): normal
@@ -331,9 +333,9 @@ USB console, or `#HLZKS` / `#HLZKP` over the mesh), then send `#HLZX1` (or
 `mesh maint 1` on USB). The node leaves the mesh, joins that network and
 answers at http://hololifter.local.
 
-**Keep a WCB switched on and in range while you update.** The new image must
-hear the mesh within 30 s of booting, or the lift rolls back to the previous
-image.
+**Keep a WCB switched on and in range while you update, and leave the lift
+switched on for 2 minutes after it.** The new image must hear the mesh within
+30 s of booting, or the lift rolls back to the previous image.
 
     curl -X POST -H 'Content-Type: application/octet-stream' \
          --data-binary @release/hololifter.bin \
@@ -345,9 +347,11 @@ release/manifest.json; your own build is .pio/build/esp32thing_plus/firmware.bin
 The new image must reach the mesh within 30 s of booting, or it rolls back to
 the previous one on its own. "Reach" means it received a frame from another
 node of the mesh (a WCB sends a heartbeat about every 10 s), so update with
-a WCB switched on. Maintenance mode has no password: anyone on that
-network can upload firmware while it is on. Details in
-[docs/MAINTENANCE_API.md](docs/MAINTENANCE_API.md).
+a WCB switched on. Since 1.1.1 it is kept only after it has run for 2 minutes:
+if it crashes, or anything restarts the lift before that (#HLR, a power-off),
+the previous version is back by itself (host-tested; not yet tried on a lift).
+Maintenance mode has no password: anyone on that network can upload firmware
+while it is on. Details in [docs/MAINTENANCE_API.md](docs/MAINTENANCE_API.md).
 
 ---
 

@@ -112,6 +112,7 @@ struct World {
   // ---- the update slots ----
   bool        onTrial = false;      // the running image is ESP_OTA_IMG_PENDING_VERIFY
   int         markFailures = 0;     // the next "mark valid" calls that fail
+  int         markLost = 0;         // the next that report success but keep nothing
   std::string slot;                 // what was written to the other slot
   bool        slotChosen = false;   // it starts at the next boot
   bool        restarted = false, rolledBack = false;

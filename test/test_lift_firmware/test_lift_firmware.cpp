@@ -30,5 +30,6 @@ int main() {
   UNITY_BEGIN();
   runMotionTests();
   runMeshTests();
+  runUpdateTests();
   return UNITY_END();
 }

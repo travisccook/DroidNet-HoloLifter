@@ -14,6 +14,7 @@ static std::atomic<bool>     s_run{false};
 static std::atomic<bool>     s_done{false};
 static std::atomic<bool>     s_reboot{false};
 static bool                  s_otaOk = false;
+static const char*           s_otaRefused = nullptr;   // our own reason; else Update.errorString()
 static char                  s_node[25] = {0};
 static char                  s_fw[28] = {0};
 
@@ -32,13 +33,22 @@ static void handleInfo() {
   s_server.send(200, "application/json", body);
 }
 
+// The running image has not been marked valid yet (lib/RelayOta/UpdateTrial.h). The inactive slot
+// then holds the only way back. The relay's esp_ota_begin() refuses to write there; Update does not ask.
+static bool onTrial() {
+  const esp_partition_t* run = esp_ota_get_running_partition();
+  esp_ota_img_states_t st;
+  return run && esp_ota_get_state_partition(run, &st) == ESP_OK && st == ESP_OTA_IMG_PENDING_VERIFY;
+}
+
 // Streams the raw request body into the inactive OTA slot.
 static void otaBody() {
   HTTPRaw& raw = s_server.raw();
   switch (raw.status) {
     case RAW_START: {
       int len = s_server.clientContentLength();
-      s_otaOk = len > 0 && Update.begin((size_t)len);
+      s_otaRefused = onTrial() ? "the last update is still on trial: wait 2 minutes" : nullptr;
+      s_otaOk = !s_otaRefused && len > 0 && Update.begin((size_t)len);
       break;
     }
     case RAW_WRITE:
@@ -59,7 +69,7 @@ static void otaDone() {
   if (s_server.clientContentLength() <= 0) { s_server.send(400, "application/json", "{\"ok\":false,\"err\":\"length\"}"); return; }
   if (!s_otaOk) {
     char body[96];
-    snprintf(body, sizeof(body), "{\"ok\":false,\"err\":\"%s\"}", Update.errorString());
+    snprintf(body, sizeof(body), "{\"ok\":false,\"err\":\"%s\"}", s_otaRefused ? s_otaRefused : Update.errorString());
     s_server.send(500, "application/json", body);
     return;
   }

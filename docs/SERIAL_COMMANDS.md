@@ -179,7 +179,10 @@ Configuration (silent; speed and margin auto-save):
     #HLSAVE         save config to flash
     #HLLOAD         reload config from flash
     #HLCFGRST       reset config to defaults
-    #HLR            reboot (stops the lift first; homing is lost)
+    #HLR            reboot (stops the lift first; homing is lost). In the
+                    first 2 minutes after an update it brings the old
+                    version back (1.1.1: "After an OTA" in
+                    docs/MAINTENANCE_API.md)
 
 Holofan power (silent):
 

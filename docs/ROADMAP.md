@@ -48,7 +48,7 @@ commands and switches the holofan's power relay. Only queries reply, as a mesh
 broadcast. It has a maintenance mode (Wi-Fi plus an HTTP API, see
 docs/MAINTENANCE_API.md) for over-the-air updates after its one wired flash,
 and a new image rolls back on its own unless it reaches the mesh within 30 s
-of booting. The platform is pioarduino (Arduino-ESP32 3.3.12 on ESP-IDF 5.5),
+of booting and then runs for 2 minutes (1.1.1). The platform is pioarduino (Arduino-ESP32 3.3.12 on ESP-IDF 5.5),
 needed for ESP-NOW v2.
 
 The holofan's own replacement firmware (node 16 "HoloFan") lives in its own

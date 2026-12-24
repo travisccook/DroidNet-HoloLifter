@@ -18,6 +18,7 @@ inline esp_err_t esp_ota_get_state_partition(const esp_partition_t* p, esp_ota_i
 }
 inline esp_err_t esp_ota_mark_app_valid_cancel_rollback() {
   if (world.markFailures > 0) { world.markFailures--; return ESP_FAIL; }
+  if (world.markLost > 0) { world.markLost--; return ESP_OK; }
   world.onTrial = false;
   return ESP_OK;
 }

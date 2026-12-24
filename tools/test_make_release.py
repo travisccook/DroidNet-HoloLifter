@@ -126,12 +126,15 @@ class Manifest(unittest.TestCase):
         self.assertEqual(fac["sha256"], hashlib.sha256(self.FACT).hexdigest())
 
     def test_confirm_asks_the_lift_what_it_runs(self):
-        # tools/mesh_ota_send.py: after END, ask; a match must come after the 30 s trial.
+        # tools/mesh_ota_send.py: after END, ask; a match must come after the trial (TRIAL_RUN_MS in
+        # lib/RelayOta/UpdateTrial.h, from the new image's start), or a restart could still undo it.
         c = release.build_manifest(self.IMG, "1.0.2-abc1234", "abc1234")["confirm"]
         self.assertEqual(c["ask"], ";w{target},#HLI")
         self.assertNotRegex("#HL:INFO ver=1.0.2-abc1234-dirty board=x",
                             c["expect"].replace("{version}", re.escape("1.0.2-abc1234")))
-        self.assertGreaterEqual(c["after_s"], 40)
+        with open(os.path.join(release.ROOT, "lib/RelayOta/UpdateTrial.h")) as f:
+            trial_s = int(re.search(r"TRIAL_RUN_MS\s*=\s*(\d+)", f.read()).group(1)) / 1000
+        self.assertGreaterEqual(c["after_s"], trial_s + 10)
         reply = "#HL:INFO ver=1.0.2-abc1234 board=ESP32ThingPlus slot=app1"
         self.assertRegex(reply, c["expect"].replace("{version}", re.escape("1.0.2-abc1234")))
         self.assertNotRegex("#HL:INFO ver=1.0.2-abc12345 board=x",

@@ -258,13 +258,6 @@ static void test_without_a_mesh_password_the_radio_stays_off() {
   TEST_ASSERT_EQUAL(0, world.espNowStarts);
 }
 
-// Into maintenance mode and back (POST /api/done), as an update over Wi-Fi does
-static void enterMaintenance() {
-  console("mesh ssid 1 bench");
-  console("mesh maint 1");
-  TEST_ASSERT_TRUE(until([] { return printed("[maint] serving"); }, 5000));
-}
-
 static void test_back_from_maintenance_it_is_on_the_mesh_again() {
   Wcb wcb(1);
   bootWithMesh(wcb);

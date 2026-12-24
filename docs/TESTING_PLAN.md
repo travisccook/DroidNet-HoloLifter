@@ -132,7 +132,8 @@ assuming a fault.
 Follow docs/MAINTENANCE_API.md: store a Wi-Fi profile, enter maintenance
 mode, check that the node answers on Wi-Fi, upload a new image and confirm
 that it returns to the mesh. A new image that cannot reach the mesh within
-30 s of booting rolls back to the previous one on its own.
+30 s of booting rolls back to the previous one on its own; since 1.1.1 it is
+kept only after 2 minutes (section 9, R10-R12).
 
 ## 5. Firmware 1.0.2: not yet tried on hardware
 
@@ -489,3 +490,17 @@ open first, and the guard node asked for permission if the guard is on):
     STEP  SEND                                          EXPECT
     ----  --------------------------------------------  ---------------------------------------
     R9    while it rises: ;w15,#HLS^;w15,#HLD           it stops, then lowers onto its switch
+
+Updates (docs/RELAY_OTA_BENCH.md or docs/MAINTENANCE_API.md for the way in;
+nothing moves):
+
+    STEP  WHAT                                          EXPECT
+    ----  --------------------------------------------  ---------------------------------------
+    R10   update to 1.1.1, then #HLR about a minute     #HLI shows the version before the
+          after it came back                            update, and the other slot
+    R11   the same update again, left alone for         "[ota] new image marked valid" on USB
+          3 minutes, then #HLR                          at 2 minutes; #HLI still shows 1.1.1
+    R12   within the first 2 minutes of an update,      refused, by the relay ("the board
+          send another                                  refused to start") and over Wi-Fi ("the
+                                                        last update is still on trial"); the
+                                                        lift keeps running 1.1.1

@@ -37,11 +37,11 @@ Over RTERM, no hands needed:
 
 Not over RTERM:
 
-- Lines printed in the first seconds after a reboot (`new image: must reach
-  the mesh...`, `new image marked valid`, `mesh not up within 30 s: rolling
-  back`): after a reboot the lift mirrors to nobody until a command arrives.
-  The evidence is `#HLI` afterwards: the version and the slot (and the sender's
-  confirm in step 1).
+- Lines printed after a reboot until the first command arrives (`new image on
+  trial: ...`, `mesh not up within 30 s: rolling back`): the lift mirrors to
+  nobody until then. The evidence is `#HLI` afterwards: the version and the slot
+  (and the sender's confirm in step 1). To see `new image marked valid`, which
+  1.1.1 prints 2 minutes after its start, send `#HLI` before that.
 - RTERM is limited to 20 lines a second; a burst beyond that is dropped on the mesh.
 
 Needs hands (a bench lift, never one in the droid):
@@ -78,9 +78,11 @@ Expected:
 - Then `[ota] END: verified, rebooting into the new image` and the stack line.
   The loop mirrors them within a pass; the reboot comes about 0.4 s later
   (three ACK resends), so both should arrive. If they do not, USB has them.
-- After the reboot (USB only, see above), `[ota] new image: must reach the mesh
-  within 30 s` and then `[ota] new image marked valid`.
-- The sender exits 0, and its confirm sees `ver=` the manifest's version.
+- After the reboot (USB only, see above), `[ota] new image on trial: ...`, and
+  2 minutes later `[ota] new image marked valid` (up to 1.1.0: `[ota] new image:
+  must reach the mesh within 30 s`, and marked valid seconds later).
+- The sender exits 0, and its confirm sees `ver=` the manifest's version. A
+  manifest written since 1.1.1 has it ask 135 s after END, once the trial is over.
 - `#HLI` shows the other slot.
 
 While the transfer runs, also check:
@@ -185,7 +187,8 @@ changes; they belong to the Booster, not this repo:
 - _carries_version(data, v) checks `v + "\0"`: pass it the full version with the
   commit; "1.1.0" alone no longer matches an image.
 - The manifest's confirm (`;w{target},#HLI`, expect `ver={version}(?:\s|$)`,
-  after 45 s) replaces the 45 s settle and the #HL:INFO poll.
+  after 45 s for 1.1.0 and 135 s from 1.1.1) replaces the 45 s settle and the
+  #HL:INFO poll.
 - The rollback image needs its own relay manifest:
   `python3 tools/make_release.py --env esp32thing_plus_rollbacktest` writes
   release/rollbacktest/.

@@ -153,10 +153,13 @@ moves. (Host-tested; not yet tried on a lift.)
          200 {"ok":true}            image verified and staged; the node reboots
          A WCB must be switched on and in range for the reboot that
          follows: the new image has to receive a mesh frame within 30 s, or
-         the node rolls back ("After an OTA" below). A program that sends an
-         update should say so to its user first.
+         the node rolls back; and the node must stay switched on for about 2
+         minutes ("After an OTA" below). A program that sends an update
+         should say both to its user first.
          400 {"ok":false,"err":"length"}
          500 {"ok":false,"err":"<reason>"}   nothing changed, still serving
+             HoloLifter 1.1.1: also "the last update is still on trial: wait
+             2 minutes" ("After an OTA" below)
 
     POST /api/done
          200 {"ok":true}            the node returns to the mesh
@@ -454,18 +457,40 @@ Example with curl:
 
 ## After an OTA: automatic rollback
 
-Keep a WCB switched on and in range for every update.
+Keep a WCB switched on and in range for every update, and leave the node
+switched on for two minutes after it.
 
-The new image boots in the bootloader's PENDING_VERIFY state. It keeps
-itself only if, within 30 s, it reaches the mesh: it must receive a frame
-from another node of the mesh (a WCB sends a heartbeat about every 10 s), so
-update with a WCB switched on. Before HoloLifter 1.0.2 / HoloFan 0.9.19 a
-radio that had merely started counted, which kept an image that could not
-hear the mesh. (The new rule is not yet tried on a node: an OTA with a WCB
-in range must be kept, one with no WCB in range must roll back. The fan does not require
-its LED/SD controller to answer: a silent controller must not block the
-update that fixes it.) Otherwise it rolls back to the previous image on its own.
-A node with no mesh password configured is not rolled back for that reason.
+The new image boots on trial, in the bootloader's PENDING_VERIFY state: until
+the image has marked itself valid, any restart makes the bootloader start the
+old image again, by itself. The HoloLifter, since 1.1.1:
+
+- In the first 30 s it must reach the mesh: it must receive a frame from
+  another node of the mesh (a WCB sends a heartbeat about every 10 s).
+  Otherwise it goes back to the previous image on its own.
+- It is kept once it has also run for 2 minutes and its relay update task is
+  running (the way the next update comes in), at the first moment the lift
+  stands still. The USB console then says "[ota] new image marked valid". If
+  the mark cannot be written, it says so and tries again every 30 s.
+- A crash, a restart (#HLR, "mesh restart") or a power-off before that brings
+  the previous version back. Send the update again, or leave it at that if it
+  crashed.
+- While it is on trial, no other update is taken.
+- A lift without a mesh password is not sent back for lacking the mesh if it
+  has a Wi-Fi network stored: its updates come over Wi-Fi. A new image that
+  finds neither cannot read its settings, and goes back after 30 s.
+
+All of this is host-tested (test/test_lift_firmware/updates.cpp) and not yet
+tried on a lift; the rollback after 30 s without the mesh passed on one with
+1.1.0 (release/README.md, "Bench results", step 4). HoloLifter 1.0.2 to 1.1.0
+kept an image at its first mesh frame, seconds after the boot, so a version
+that crashed a minute later stayed. Before 1.0.2 a radio that had merely
+started counted, which kept an image that could not hear the mesh.
+
+HoloFan 0.9.31 has the same trial, except that its HTTP page must have
+answered a request instead of the relay task (its own copy of this file says
+how); 0.9.19 to 0.9.30 kept an image at its first mesh frame. The fan does
+not require its LED/SD controller to answer: a silent controller must not
+block the update that fixes it.
 
 An OTA error reply that leaves part of the body unread (400 length, 500
 from the write or the receive) closes the connection after the reply
