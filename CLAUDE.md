@@ -42,7 +42,10 @@ never flash it by cable.
                     MotorControl WcbArduino (Arduino adapters)
                     LiftGuard (the guard: grammar, permission, gate; pure C++)
                     WcbCore NodeConfig MaintCore LiftCommands (shared, pure C++)
-    test/           native Unity suites; i2c_scanner is on-hardware only
+    test/           native Unity suites; test_lift_firmware runs the whole
+                    firmware against a simulated lift (test/fakes: driver,
+                    encoder, switches, WCB, updates); i2c_scanner is
+                    on-hardware only
     tools/          check_private.py (pre-commit leak scan), hlcon.py (USB helper)
     release/        the built firmware of the last release and its manifest.json
     docs/           SERIAL_COMMANDS, MAINTENANCE_API, WCB_MESH_NOTES, ...
@@ -97,6 +100,17 @@ Red and black are motor power, not encoder power. Wrong wiring destroys parts.
   (travel/20, or 40 + the rise since the last reference/20 when larger), or
   stalls below home with the switch's pin open. Gotos, `up` and homing still
   stop at the soft limits.
+- `#HLQD` answers 1 only when the lift has reason to believe its lower switch
+  (1.1.1): one that has counted itself well above its lowest place, or has not
+  come far enough down from the top that homing found, answers 0 whatever the
+  switch reads. A panel closes over the lift on that answer.
+- A loose limit-switch wire must never raise the lift out of reach (1.1.1):
+  homing refuses a travel under `HOMING_TRAVEL_MIN_COUNTS`
+  (include/motion_config.h), and a rise whose lower switch never lets go stops
+  after about 200 counts.
+- The motor driver stops the motor by itself after half a second without a
+  word from the ESP32. A move that it stopped ends in ERROR; it never goes on
+  by itself (1.1.1).
 - The encoder drifts a little on every rise, so the switches are the position
   reference: a homed `#HLD`, `#HLU` or goto that runs onto its switch
   re-zeroes (lower) or re-anchors (upper) there. The lower re-zero has a
@@ -131,6 +145,9 @@ Red and black are motor power, not encoder power. Wrong wiring destroys parts.
   MOVEMENT_TIMEOUT_MS at the latest.
 - Maintenance mode disables the motor driver; limits, e-stop and the USB
   console keep running.
+- A new version is kept only once it has heard the mesh within 30 s of booting
+  and run for 2 minutes (1.1.1); any restart before that brings the old one
+  back. An image for another board is refused, over Wi-Fi too.
 
 ## Command protocol
 
