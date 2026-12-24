@@ -82,8 +82,8 @@ test_lift_firmware runs against the headers in test/fakes, which stand in for
 the Arduino and ESP-IDF ones: a motor driver with its registers and failsafe,
 the platform with its end stops, the encoder, the two switches and their
 wires, the relay, NVS, the radio and the update slots. Each test is a process
-of its own, so it starts from a power-up (macOS and Linux only: it uses
-fork()). Speeds and distances in the simulation come from the lift; how the
+of its own, so it starts from a power-up (run on macOS so far; not on
+Windows, because it uses fork()). Speeds and distances in the simulation come from the lift; how the
 real driver, wires and radio behave still has to be seen on the bench.
 
 test/i2c_scanner is an on-hardware sketch and is never built natively.

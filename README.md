@@ -363,7 +363,8 @@ while it is on. Details in [docs/MAINTENANCE_API.md](docs/MAINTENANCE_API.md).
 The mesh client, the command parser, the motion profile and the maintenance
 logic are plain C++ and run on your computer. Since 1.1.1 the whole firmware
 does too, against a simulated motor driver, platform, encoder, switches and
-WCB (test/test_lift_firmware; macOS and Linux):
+WCB (test/test_lift_firmware; run on macOS so far, and not on Windows, because
+it uses fork()):
 
     pio test -e native
 
