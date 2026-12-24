@@ -90,6 +90,15 @@ static lift::Status snapshot() {
   return s;
 }
 
+// What #HLQD and the guard's close-ask answer from. A panel closes over the fan on a 1, so a
+// lower switch that reads pressed where the lift cannot be down (its plug or a wire is off)
+// counts as open here. #HLQ and #HLL keep showing what the switch reads.
+static lift::Status believed() {
+  lift::Status s = snapshot();
+  if (motion.lowerSwitchDoubtful()) s.lower = false;
+  return s;
+}
+
 static nodecfg::NodeRuntime runtime() {
   nodecfg::NodeRuntime rt;
   wcb::WcbCounters c = s_node.counters();
@@ -122,7 +131,7 @@ static void reply(uint8_t sender, const char* text) {
 // does not silence it. "hl" bench commands print it instead.
 static void answerDownQuery(const lift::DownQuery& q, uint8_t sender) {
   char out[32];
-  if (lift::formatDownAnswer(q, lift::isLiftDown(snapshot()), out, sizeof(out)) < 0) return;
+  if (lift::formatDownAnswer(q, lift::isLiftDown(believed()), out, sizeof(out)) < 0) return;
   if (sender == LOCAL_SENDER) { Console.println(out); return; }
   if (!s_node.send(sender, out)) Console.printf("[mesh] #HLQD answer to node %u not sent\n", sender);
 }
@@ -248,7 +257,7 @@ static bool isOurs(const char* line) {
 static bool dispatch(uint8_t sender, char* raw) {
   char* line = lift::normalizeLine(raw);
   if (!isOurs(line)) return false;
-  lift::Status st = snapshot();
+  lift::Status st = believed();
   uint8_t guardWas = s_guard.guardNode();
   lift::GuardResult r = s_guard.onLine(sender, line, st, millis());
   if (r.action == lift::GuardAction::REFUSE) {

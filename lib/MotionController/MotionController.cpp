@@ -34,7 +34,7 @@ MotionController::MotionController(MotorControl& motor, Encoder& encoder,
       homed(false),
       upperLimitCalibrated(false), lowerLimitCalibrated(false),
       softLimitLower(0), softLimitUpper(10000), softLimitMargin(SOFT_LIMIT_MARGIN), homedTravel(0),
-      switchSeenOpen(false), riseSinceRef(0), riseTrackPos(0),
+      switchSeenOpen(false), riseSinceRef(0), riseTrackPos(0), risePressed(0),
       motorMissing(false), lowerSwitchFault(false),
       restStopMs(0), restPos(0), restUpper(false), restLower(false),
       lastPositionTime(0), lastPosition(0) {
@@ -61,6 +61,15 @@ void MotionController::update() {
 
     // Both switches triggered while moving: wiring fault, stop now
     if (isMoving() && checkWiring()) {
+        return;
+    }
+
+    // Risen with the lower switch still reading pressed: its plug or wire is
+    // off. Stop here, near the bottom: from the top nothing could lower it
+    // (a down ends at once, and at the upper switch both read pressed). The
+    // same check refuses the next moves until the switch reads open
+    if (isMoving() && risePressed > LOWER_SWITCH_RELEASE_COUNTS) {
+        enterErrorState("Lower switch still pressed - check its plug");
         return;
     }
 
@@ -350,9 +359,10 @@ void MotionController::lowerSwitchError(bool stalled) {
 // ===== The counting drift (1.1.0) =====
 
 void MotionController::trackRise() {
+    int32_t pos = ENCODER_READ(encoder);
+    risePressed = lowerLimit.isTriggered() ? max((int32_t)0, risePressed + (pos - riseTrackPos)) : 0;
     // Only moving passes count: at rest an encoder resting on an edge can
     // flicker, and each flicker would count as a rise
-    int32_t pos = ENCODER_READ(encoder);
     if (isMoving()) {
         riseSinceRef = motionprofile::addRise(riseSinceRef, pos - riseTrackPos);
     }
@@ -439,6 +449,12 @@ bool MotionController::getUpperLimit() const {
 
 bool MotionController::getLowerLimit() const {
     return lowerLimit.isTriggered();
+}
+
+bool MotionController::lowerSwitchDoubtful() const {
+    return lowerLimit.isTriggered() &&
+           (risePressed > LOWER_SWITCH_RELEASE_COUNTS ||
+            (homed && ENCODER_READ(encoder) > HOME_OFFSET_COUNTS + LOWER_SWITCH_RELEASE_COUNTS));
 }
 
 uint8_t MotionController::getSpeed() const {
@@ -958,6 +974,7 @@ void MotionController::handleManualDown() {
             // start is in the old frame); here an unfinished back-off means the
             // upper switch still reads triggered, so checkWiring() stops us first
             ENCODER_WRITE(encoder, HOME_OFFSET_COUNTS);  // Reset encoder to home position
+            riseTrackPos = HOME_OFFSET_COUNTS;           // the write is not a rise
             softLimitLower = HOME_OFFSET_COUNTS + softLimitMargin;
             lowerLimitCalibrated = true;
             DEBUG_PRINTLN(F("Lower limit: position zeroed, not homed"));

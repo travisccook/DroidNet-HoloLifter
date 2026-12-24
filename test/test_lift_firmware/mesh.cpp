@@ -115,6 +115,43 @@ static void test_the_answers_say_where_the_lift_is() {
   TEST_ASSERT_NOT_EQUAL_MESSAGE(std::string::npos, status.find("limits=0,0 fan=0"), status.c_str());
 }
 
+// A panel closes over the fan on these answers. With its plug off the lower switch reads pressed at
+// any height: where the lift knows it cannot be down, it says so. What the switch reads stays in
+// #HLQ and #HLL.
+static void test_a_raised_lift_never_answers_down() {
+  Wcb wcb(1);
+  bootWithMesh(wcb);
+  wcb.say("#HLAG1");
+  run(100);
+  TEST_ASSERT_EQUAL_STRING("@V,p,1", wcb.ask("#HLA1,60,p,@", "@V,").c_str());
+  wcb.say("#HLU");
+  run(300);
+  TEST_ASSERT_TRUE(until(atRest, 15000));
+  world.lowerWire = World::Wire::OFF;
+  run(300);
+  TEST_ASSERT_EQUAL_STRING("#HL:LIMITS upper=0 lower=1", wcb.ask("#HLL", "#HL:LIMITS").c_str());
+  TEST_ASSERT_EQUAL_STRING(";V,down,0", wcb.ask("#HLQDdown", ";V,").c_str());
+  TEST_ASSERT_EQUAL_STRING("@V,q,0", wcb.ask("#HLA1,0,q,@", "@V,").c_str());
+}
+
+static void test_an_unplugged_lift_not_yet_homed_answers_not_down_after_it_rose() {
+  world.lowerWire = World::Wire::OFF;
+  configureMesh();
+  Wcb wcb(1);
+  boot();
+  wcb.say("#HLU");
+  TEST_ASSERT_TRUE(until([] { return state() == ERROR; }, 15000));
+  for (const char* line : {"#HLX", "#HLD"}) {
+    TEST_ASSERT_EQUAL_STRING_MESSAGE(";V,down,0", wcb.ask("#HLQDdown", ";V,").c_str(), line);
+    wcb.say(line);
+    run(300);
+  }
+  TEST_ASSERT_EQUAL_STRING(";V,down,0", wcb.ask("#HLQDdown", ";V,").c_str());
+  std::string status = wcb.ask("#HLQ", "#HL:STATUS");
+  TEST_ASSERT_NOT_EQUAL_MESSAGE(std::string::npos, status.find("limits=0,1"), status.c_str());
+  TEST_ASSERT_NOT_EQUAL_MESSAGE(std::string::npos, status.find("error=Lower_switch_still_pressed_-_check_its_plug"), status.c_str());
+}
+
 static void test_the_usb_bench_command_runs_mesh_lines() {
   boot();   // no mesh password: the mesh is off
   homeLift();
@@ -134,5 +171,7 @@ void runMeshTests() {
   RUN_FRESH(test_a_mesh_stop_gets_through_a_full_queue);
   RUN_FRESH(test_the_mesh_cannot_move_a_lift_in_error);
   RUN_FRESH(test_the_answers_say_where_the_lift_is);
+  RUN_FRESH(test_a_raised_lift_never_answers_down);
+  RUN_FRESH(test_an_unplugged_lift_not_yet_homed_answers_not_down_after_it_rose);
   RUN_FRESH(test_the_usb_bench_command_runs_mesh_lines);
 }

@@ -217,10 +217,11 @@ Over USB (`hl` prints the answer instead of sending it):
     D11   stop the lift a little above the lower        ;V,liftdown,0
           switch (stop while lowering), then
           hl #HLQDliftdown
-    D12   lift raised and still: unplug the lower       lower=1 and ;V,liftdown,1 (a broken
-          switch, then limits and hl #HLQDliftdown;     lower wire reads pressed: the known
-          unplug the upper one too, the same again;     limit, docs/SERIAL_COMMANDS.md);
-          plug both back in                             both unplugged: ;V,liftdown,0
+    D12   homed, raised and still: unplug the lower     lower=1 and, since 1.1.1,
+          switch, then limits and hl #HLQDliftdown;     ;V,liftdown,0 (before: 1, as on a lift
+          unplug the upper one too, the same again;     that is not homed; docs/
+          plug both back in                             SERIAL_COMMANDS.md); both unplugged:
+                                                        ;V,liftdown,0
     D13   optional, lift out of the droid, hand on      stops in ERROR "Lower switch did not
           the power: homed, mid-travel, jumper the      trigger - check lower switch" just
           lower switch's signal (GPIO 27) to GND so     below pos -40. If the lift reaches its end
@@ -463,3 +464,9 @@ and locked open first):
     R2    home; while it lowers from the top, pull      ERROR "Homing travel <n> too short -
           the lower switch's plug half way down;        check both limit switches", homed=0,
           plug it back in, clear, home                  motor off; then a normal homing
+    R3    restart it down, lower switch unplugged;      it stops about 200 counts up in ERROR
+          up                                            "Lower switch still pressed - check its
+                                                        plug"; hl #HLQDliftdown answers 0
+    R4    then clear, down; plug the switch in,         the first down ends in the same ERROR
+          clear, down                                   without moving; the last one lands on
+                                                        the switch

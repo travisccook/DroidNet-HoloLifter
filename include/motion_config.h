@@ -58,6 +58,12 @@
 #define LOWER_SWITCH_OVERRUN_COUNTS 40   // the smallest allowance (and 1.0.3's only one)
 #define DRIFT_TOLERANCE_TRAVEL_DIV  20   // allowance = travel / 20, or 40 + rise / 20, when larger
 
+// A lift that has risen this far while its lower switch kept reading pressed
+// stops in ERROR: the switch lets go within a few counts, so its plug or a
+// wire is off (1.1.1). Nor is a homed lift standing further above home than
+// this taken for down, whatever the switch reads (#HLQD).
+#define LOWER_SWITCH_RELEASE_COUNTS 200
+
 // A homed #HLD or goto that runs onto the lower switch re-zeroes the position
 // there only when the switch reads pressed at most this many counts above
 // home (any landing below home counts: the overrun check let it land). The

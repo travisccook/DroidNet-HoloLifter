@@ -122,7 +122,12 @@ Motion (silent):
                     Every move ends in ERROR if the motor stalls (no encoder
                     movement for 0.5 s) or runs longer than 30 s. "Motor
                     driver not found" cannot be cleared: fix the wiring and
-                    restart.
+                    restart. A move that has risen 200 counts with the lower
+                    switch still reading pressed ends in ERROR too (1.1.1,
+                    error=Lower_switch_still_pressed_-_check_its_plug), and
+                    so does every move after #HLX, down included, until the
+                    switch reads open: plug it in, #HLX, #HLD. Before, such
+                    a lift rose to the top, where no command could lower it
 
 With the guard on (1.1.0, "Permission to rise" below), #HLU, #HLH and an
 upward #HLG from a WCB run only from the guard node while it holds a
@@ -203,7 +208,8 @@ answer straight into a variable on the WCB that asked:
     answer            <c>V,<var>,<d>, for example ;V,liftdown,1
     d = 1             the lower limit switch reads pressed, the upper one
                       does not, and the motor is not being driven (state is
-                      not HOMING, MOVING, MOVING_UP or MOVING_DOWN)
+                      not HOMING, MOVING, MOVING_UP or MOVING_DOWN); since
+                      1.1.1 not where the lift knows it is up (below)
     d = 0             anything else (1.1.0: a lift still lowering but
                       already on its lower switch, with the upper one
                       not pressed, answers 1)
@@ -235,12 +241,16 @@ stall) answers 0. That fails safe: a panel that closes only on 1 stays
 open.
 
 The limit switches are normally closed, so a broken or unplugged
-lower-switch wire reads as pressed: #HLQD then answers 1 wherever the lift
-is, even raised, and a panel gated on the answer would close onto the
-holofan (no worse than closing on a timer, but not safe either). Before
-relying on #HLQD, raise the lift and check that #HLL shows lower=0
-(docs/TESTING_PLAN.md, B2 and B8). Both switches reading pressed is the
-reading the firmware treats as a wiring fault ("Both limit switches
+lower-switch wire reads as pressed, wherever the lift is. Since 1.1.1 #HLQD
+(and a close-ask, below) answers 0 all the same where the lift knows that it
+is up: a homed lift more than 200 counts above home, and a lift that has
+risen 200 counts while the switch kept reading pressed. #HLQ and #HLL still
+show what the switch reads. One case is left: a lift that is not homed (after
+a restart) and stands raised with the wire off answers 1, and a panel gated on
+the answer would close onto the holofan. Before 1.1.1 it answered 1 in all of
+them. So before relying on #HLQD, raise the lift and check that #HLL shows
+lower=0 (docs/TESTING_PLAN.md, B2 and B8). Both switches reading pressed is
+the reading the firmware treats as a wiring fault ("Both limit switches
 triggered"); #HLQD answers 0 then.
 
 A malformed #HLQD (no name, a name over 15 characters or with any other
@@ -358,7 +368,8 @@ as an ensured unicast, printed on the console, never silenced by #HLZP0.
 
     d = 1   grant: given (permission n is now live; the live number given
             again runs s seconds from then). Close-ask: the lift is
-            down on its lower switch and no permission is live after this
+            down on its lower switch (as #HLQD answers it, above) and no
+            permission is live after this
             close-ask has ended any numbered at or below its own n (in
             ERROR too: then the fan-on after it is refused, below)
     d = 0   grant: n is at or below the rise floor, or older than the live

@@ -246,7 +246,8 @@ after it; after #HLH the lift rests just above the switch and answers 0
 (send #HLD). A lift that stops short of its lower switch answers 0.
 
 The limit switches are normally closed, so a broken lower-switch wire reads
-as pressed and #HLQD then answers 1 wherever the lift is, even raised.
+as pressed. A homed lift that stands high still answers 0 (1.1.1), but one that
+is not homed yet (after a restart) then answers 1 wherever it is, even raised.
 Before relying on it, raise the lift and check that #HLL shows lower=0
 (docs/SERIAL_COMMANDS.md, "#HLQD").
 

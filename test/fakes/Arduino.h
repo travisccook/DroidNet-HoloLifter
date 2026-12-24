@@ -22,6 +22,8 @@
 #define F(text) (text)
 #define constrain(x, lo, hi) ((x) < (lo) ? (lo) : ((x) > (hi) ? (hi) : (x)))
 using std::abs;
+using std::max;
+using std::min;
 
 inline uint32_t millis() { return world.ms; }   // 32 bits, as on the ESP32
 inline void delay(uint32_t ms) { world.run(ms); }

@@ -315,6 +315,71 @@ static void test_an_unplugged_upper_switch_never_lets_it_rise() {
   TEST_ASSERT_EQUAL(1500, highest());
 }
 
+// The lower switch's plug is off (it reads pressed): the lift must not rise to the top, from where no
+// command could lower it, and must not take the reading for the bottom.
+static void test_an_unplugged_lower_switch_stops_the_first_rise() {
+  world.lowerWire = World::Wire::OFF;
+  boot();
+  world.watch();
+  console("relay on");
+  console("up");
+  TEST_ASSERT_TRUE(until(atRest, 20000));
+  assertError("Lower switch still pressed - check its plug");
+  run(500);
+  TEST_ASSERT_GREATER_THAN(150, height());
+  TEST_ASSERT_LESS_THAN(260, highest());
+  // Cleared, it neither rises further nor calls itself down
+  world.watch();
+  for (const char* move : {"up", "home", "goto 1500", "down"}) {
+    console("clear");
+    console(move);
+    run(300);
+    assertError("Lower switch still pressed");
+    TEST_ASSERT_INT_WITHIN(1, lowest(), highest());
+  }
+  // Plugged in again, it lands and homes
+  world.lowerWire = World::Wire::GOOD;
+  run(100);
+  console("clear");
+  console("down");
+  TEST_ASSERT_TRUE(until(atRest, 15000));
+  TEST_ASSERT_EQUAL(IDLE, state());
+  TEST_ASSERT_TRUE(onLowerSwitch());
+  homeLift();
+}
+
+static void test_a_lower_switch_that_comes_unplugged_at_the_bottom_stops_the_next_rise() {
+  boot();
+  homeLift();
+  console("down");
+  TEST_ASSERT_TRUE(until(atRest, 15000));
+  world.lowerWire = World::Wire::OFF;
+  world.watch();
+  for (const char* move : {"up", "goto 1500"}) {
+    console(move);
+    TEST_ASSERT_TRUE(until(atRest, 15000));
+    assertError("Lower switch still pressed");
+    run(300);
+    TEST_ASSERT_LESS_THAN(300, highest());
+    console("clear");
+  }
+}
+
+// Setting the position to 0 is no rise: after a landing from half way up (not homed, so the
+// position jumps from about -2,000 to 0 on the switch) the next raise runs as always.
+static void test_a_landing_is_not_taken_for_a_rise() {
+  world.height = 2000;
+  boot();
+  console("down");
+  TEST_ASSERT_TRUE(until(atRest, 15000));
+  TEST_ASSERT_INT_WITHIN(20, 0, motion.getPosition());
+  console("up");
+  TEST_ASSERT_TRUE(until([] { return state() == MANUAL_UP || state() == ERROR; }, 30000));
+  TEST_ASSERT_EQUAL_MESSAGE(MANUAL_UP, state(), motion.getErrorMessage());
+  TEST_ASSERT_TRUE(until(atRest, 15000));
+  TEST_ASSERT_GREATER_THAN(travel() - 80, height());
+}
+
 static void test_down_past_a_dead_lower_switch_ends_in_error() {
   boot();
   homeLift();
@@ -409,6 +474,9 @@ void runMotionTests() {
   RUN_FRESH(test_homing_refuses_a_bottom_part_way_up);
   RUN_FRESH(test_homing_refuses_a_top_part_way_up);
   RUN_FRESH(test_an_unplugged_upper_switch_never_lets_it_rise);
+  RUN_FRESH(test_an_unplugged_lower_switch_stops_the_first_rise);
+  RUN_FRESH(test_a_lower_switch_that_comes_unplugged_at_the_bottom_stops_the_next_rise);
+  RUN_FRESH(test_a_landing_is_not_taken_for_a_rise);
   RUN_FRESH(test_down_past_a_dead_lower_switch_ends_in_error);
   RUN_FRESH(test_a_missed_lower_switch_stops_it_before_a_far_end_stop);
   RUN_FRESH(test_both_switches_pressed_is_a_wiring_fault);

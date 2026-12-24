@@ -186,6 +186,14 @@ public:
     bool getLowerLimit() const;
 
     /**
+     * Whether the lower limit switch reads pressed where the lift cannot be
+     * down: it has risen well past the switch's reach since it began to read
+     * so, or stands that far above home. The switch is normally closed, so
+     * its plug or a wire is off (1.1.1)
+     */
+    bool lowerSwitchDoubtful() const;
+
+    /**
      * Get current speed setting
      * @return Speed (0-255)
      */
@@ -281,6 +289,7 @@ private:
     int32_t riseSinceRef;     // Counted rise since the position was last referenced (homing, or a
                               // switch a homed move ran onto): sizes driftAllowance() (1.1.0)
     int32_t riseTrackPos;     // The position trackRise() last read
+    int32_t risePressed;      // How far the lift has risen while the lower switch kept reading pressed (1.1.1)
 
     bool motorMissing;        // motorFault(): the driver never started
     bool lowerSwitchFault;    // The ERROR is "Lower switch did not trigger": clearError() drops homing
@@ -331,7 +340,8 @@ private:
     // Where a homed move runs onto a switch, the position is set to where homing
     // found that switch; the checks allow for the drift since the last time.
 
-    void trackRise();             // update(): add this pass's upward counts to riseSinceRef while moving
+    void trackRise();             // update(): add this pass's upward counts to riseSinceRef while moving,
+                                  // and to risePressed while the lower switch reads pressed
     int32_t driftAllowance() const;  // motionprofile::driftAllowance(homedTravel, riseSinceRef)
     void referenceAtSwitch(int8_t dir);  // A homed move stopped on the switch ahead (dir +1 upper,
                                          // -1 lower): re-anchor or re-zero there if it ran onto it
