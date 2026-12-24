@@ -278,6 +278,18 @@ static void test_back_from_maintenance_it_is_on_the_mesh_again() {
   TEST_ASSERT_GREATER_THAN(travel() - 80, height());
 }
 
+// By itself, not through the retry: that one's line means the radio had failed
+static void test_maintenance_ends_on_the_mesh_without_the_retry() {
+  Wcb wcb(1);
+  bootWithMesh(wcb);
+  enterMaintenance();
+  TEST_ASSERT_EQUAL(200, world.http->post("/api/done", ""));
+  TEST_ASSERT_TRUE(until([] { return world.toLift != nullptr; }, 1000));
+  run(10000);
+  TEST_ASSERT_FALSE(printed("[mesh] radio is down"));
+  TEST_ASSERT_NOT_EQUAL(0, wcb.ask("#HLQ", "#HL:STATUS").size());
+}
+
 static void test_maintenance_before_the_mesh_ever_ran() {
   configureMesh();
   world.espNowFailures = 1;
@@ -307,5 +319,6 @@ void runMeshTests() {
   RUN_FRESH(test_the_radio_is_not_tried_while_the_lift_moves);
   RUN_FRESH(test_without_a_mesh_password_the_radio_stays_off);
   RUN_FRESH(test_back_from_maintenance_it_is_on_the_mesh_again);
+  RUN_FRESH(test_maintenance_ends_on_the_mesh_without_the_retry);
   RUN_FRESH(test_maintenance_before_the_mesh_ever_ran);
 }
