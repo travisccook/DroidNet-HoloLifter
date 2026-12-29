@@ -15,6 +15,10 @@ of the rise since the position was last referenced when that is more;
 below home with the switch's pin open. A relative move never goes the other
 way.
 
+Since 1.1.2 a press where the count doesn't say "down" ends nothing by itself:
+feelForBottom() goes on down slowly until the lift stops moving, the switch
+opens, or it is plain that the switch is stuck.
+
 Run: python3 -B -m unittest discover -s tools -p 'test_motion_down.py' -v
 """
 import os
@@ -93,7 +97,7 @@ class ManualDownEndsOnTheSwitch(unittest.TestCase):
         # The raw pin too: a switch that is pressed but still debouncing (20 ms plus a loop pass) must not
         # count as missed; a signal shorted to GND never reads pressed, so it is still caught
         self.assertIsNotNone(m, "homed #HLD must enter ERROR when lowerSwitchMissed() and the raw pin is not pressed")
-        self.assertLess(m.start(), self.down.find("setMotorSpeed("))
+        self.assertLess(m.start(), self.down.rfind("setMotorSpeed("))   # the drive under an open switch
         self.assertGreater(m.start(), self.down.find("lowerLimit.isTriggered()"))
 
 
@@ -135,16 +139,26 @@ class LandingRezeroes(unittest.TestCase):
             cls.code = strip_comments(f.read())
         cls.down = function_body(cls.code, "MotionController::handleManualDown") or ""
         cls.landing = braced_block(cls.down, cls.down.find("lowerLimit.isTriggered()"))
+        cls.feel = function_body(cls.code, "MotionController::feelForBottom") or ""
         cls.set_state = function_body(cls.code, "MotionController::setState") or ""
 
     def test_a_homed_landing_rezeroes_before_going_idle(self):
-        # un-homed, the 1.0.3 zeroing stays (1.1.1: not where the switch is in doubt)
-        m = re.search(r"if\s*\(\s*!\s*homed\s*\)\s*\{", self.landing)
+        # only a homed lift, and only where the count has the switch (1.1.2: anywhere else it feels for the bottom)
+        self.assertRegex(self.landing, r"^\s*uint8_t\s+slow\s*=\s*feelForBottom\(\s*\)\s*;")
+        m = re.search(r"if\s*\(\s*homed\s*&&\s*pos\s*<=\s*HOME_OFFSET_COUNTS\s*\+\s*LOWER_SWITCH_REZERO_ABOVE_COUNTS\s*\)\s*\{",
+                      self.feel)
         self.assertIsNotNone(m)
-        after = self.landing[m.start() + len(braced_block(self.landing, m.start())):]
-        self.assertRegex(after, r"else\s*\{\s*referenceAtSwitch\(\s*-\s*1\s*\)\s*;\s*\}")
+        landed = braced_block(self.feel, m.start())
+        self.assertRegex(landed, r"^\s*motor\.stop\(\s*\)\s*;")
         # before setState(IDLE): the rest supervision reads its baseline in the new frame
-        self.assertLess(self.landing.find("referenceAtSwitch("), self.landing.find("setState(IDLE)"))
+        self.assertRegex(landed, r"referenceAtSwitch\(\s*-\s*1\s*\)\s*;\s*setState\(\s*IDLE\s*\)\s*;")
+        self.assertRegex(landed, r"return\s+0\s*;\s*$")
+
+    def test_the_feel_never_drives_faster_than_homing_does(self):
+        speeds = re.findall(r"return\s+([^;]+);", self.feel)
+        self.assertEqual({"0", "min(targetSpeed, (uint8_t)(faster ? MOTOR_HOMING_DOWN_SPEED : MOTOR_APPROACH_SPEED_DOWN))"},
+                         set(speeds))
+        self.assertNotIn("setMotorSpeed(", self.feel)
 
     def test_switch_seen_open_only_once_past_the_trigger_check(self):
         # set on a pass where the switch read open, never in the landing block itself
@@ -152,12 +166,14 @@ class LandingRezeroes(unittest.TestCase):
         self.assertNotEqual(-1, seen)
         self.assertNotIn("switchSeenOpen = true", self.landing)
         self.assertGreater(seen, self.down.find("lowerLimit.isTriggered()"))
-        self.assertLess(seen, self.down.find("setMotorSpeed("))
+        self.assertLess(seen, self.down.rfind("setMotorSpeed("))
 
     def test_entering_a_manual_move_forgets_the_switch(self):
         m = re.search(r"if\s*\(\s*newState\s*==\s*MANUAL_UP\s*\|\|\s*newState\s*==\s*MANUAL_DOWN\s*\)\s*\{"
-                      r"\s*switchSeenOpen\s*=\s*false\s*;", self.set_state)
-        self.assertIsNotNone(m, "setState() must clear switchSeenOpen when a manual move starts")
+                      r"\s*beginMove\(\s*\)\s*;", self.set_state)
+        self.assertIsNotNone(m, "setState() must clear switchSeenOpen (beginMove) when a manual move starts")
+        begin = function_body(self.code, "MotionController::beginMove") or ""
+        self.assertRegex(begin, r"switchSeenOpen\s*=\s*false\s*;")
 
 
 class ReferenceAtSwitch(unittest.TestCase):
@@ -235,12 +251,15 @@ class ReferenceAtSwitch(unittest.TestCase):
         self.assertNotIn("driftTolerance(", self.code)
 
     def test_every_homed_write_is_a_reference(self):
-        # homing's zero at the lower switch, the re-anchor and the re-zero; the un-homed
-        # zero in handleManualDown is the one write that leaves the drift alone (not homed)
+        # homing's zero at the lower switch, the re-anchor, the re-zero, and the correction once
+        # a homed lift has felt the bottom; not homed, that last write leaves the drift alone
         homing = function_body(self.code, "MotionController::handleHoming") or ""
         self.assertRegex(homing, r"ENCODER_WRITE\(\s*encoder\s*,\s*HOME_OFFSET_COUNTS\s*\)\s*;\s*positionReferenced\(\s*\)\s*;")
         self.assertEqual(4, self.code.count("ENCODER_WRITE("))
-        self.assertEqual(3, self.code.count("positionReferenced();"))
+        self.assertEqual(4, self.code.count("positionReferenced();"))
+        felt = function_body(self.code, "MotionController::feltTheBottom") or ""
+        self.assertRegex(felt, r"ENCODER_WRITE\(\s*encoder\s*,\s*to\s*\)\s*;\s*feltAt\s*=\s*to\s*;"
+                               r"\s*if\s*\(\s*homed\s*\)\s*\{\s*positionReferenced\(\s*\)\s*;")
 
 
 class TheRiseSinceTheReference(unittest.TestCase):
@@ -276,10 +295,14 @@ class ClearAfterAMissedSwitchDropsHoming(unittest.TestCase):
 
     def test_the_missed_switch_error_is_marked(self):
         body = function_body(self.code, "MotionController::lowerSwitchError") or ""
-        self.assertRegex(body, r"^\s*lowerSwitchFault\s*=\s*true\s*;\s*enterErrorState\(")
+        self.assertRegex(body, r"^\s*lowerSwitchErrorState\(")
         self.assertIn('"Lower switch did not trigger - check lower switch"', body)
         self.assertIn('"Lower switch did not trigger (stalled) - check lower switch"', body)
-        self.assertEqual(1, self.code.count("lowerSwitchFault = true"), "only that error is marked")
+        marked = function_body(self.code, "MotionController::lowerSwitchErrorState") or ""
+        self.assertRegex(marked, r"^\s*lowerSwitchFault\s*=\s*true\s*;\s*enterErrorState\(\s*message\s*\)\s*;")
+        self.assertEqual(1, self.code.count("lowerSwitchFault = true"), "only errors about that switch are marked")
+        # the missed switch, and the two ends of a down under a switch stuck pressed (1.1.2)
+        self.assertEqual(4, self.code.count("lowerSwitchErrorState("))
 
     def test_clear_asks_homed_after_clear_and_drops_homing(self):
         m = re.search(r"bool\s+(\w+)\s*=\s*motionprofile::homedAfterClear\(\s*homed\s*,\s*lowerSwitchFault\s*\)\s*;",
@@ -356,7 +379,7 @@ class GotosReReference(unittest.TestCase):
         self.assertIsNotNone(m)
         d = m.group(1)
         forget = re.search(r"if\s*\(\s*state\s*!=\s*MOVING_TO_TARGET\s*\|\|\s*%s\s*!=\s*moveDir\s*\)\s*\{"
-                           r"\s*switchSeenOpen\s*=\s*false\s*;\s*\}" % d, self.start)
+                           r"\s*beginMove\(\s*\)\s*;\s*\}" % d, self.start)
         self.assertIsNotNone(forget)
         self.assertLess(forget.start(), self.start.find("moveDir = %s" % d))
         self.assertLess(forget.start(), self.start.find("setState(MOVING_TO_TARGET)"))
@@ -364,7 +387,7 @@ class GotosReReference(unittest.TestCase):
     def test_homing_never_references(self):
         homing = function_body(self.code, "MotionController::handleHoming") or ""
         self.assertNotIn("referenceAtSwitch(", homing)
-        # handleManualUp, handleManualDown, handleMovingToTarget and the definition
+        # handleManualUp, feelForBottom, handleMovingToTarget and the definition
         self.assertEqual(4, self.code.count("referenceAtSwitch("))
 
 

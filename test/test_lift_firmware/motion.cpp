@@ -115,7 +115,7 @@ static void test_down_before_homing_ends_on_the_lower_switch_not_homed() {
   TEST_ASSERT_TRUE(until(atRest, 15000));
   TEST_ASSERT_EQUAL(IDLE, state());
   TEST_ASSERT_TRUE(onLowerSwitch());
-  TEST_ASSERT_INT_WITHIN(20, 0, motion.getPosition());
+  TEST_ASSERT_INT_WITHIN(25, height(), motion.getPosition());   // 0 is where the switch closed
   TEST_ASSERT_FALSE(motion.isHomed());
 }
 
@@ -141,8 +141,9 @@ static void test_goto_outside_the_soft_limits_is_refused() {
   TEST_ASSERT_EQUAL(IDLE, state());
 }
 
-// A switch that presses early (a broken wire, or the lift counts less than it moves) ends the move
-// toward it there, and only that one.
+// A switch that presses early (a broken wire, or the lift counts less than it moves) ends a move up
+// there, and only that one. A move down goes on, slowly, unless the count says too that it is down
+// (lower_switch.cpp).
 static void test_every_move_ends_on_the_switch_ahead() {
   boot();
   homeLift();
@@ -163,10 +164,12 @@ static void test_every_move_ends_on_the_switch_ahead() {
   console("goto 300");
   run(300);
   world.lowerWire = World::Wire::OFF;
+  TEST_ASSERT_TRUE(until(atRest, 15000));
   run(300);
   TEST_ASSERT_EQUAL(IDLE, state());
   TEST_ASSERT_TRUE(stillAndOff());
-  TEST_ASSERT_GREATER_THAN(1000, height());
+  TEST_ASSERT_INT_WITHIN(20, 300, height());
+  TEST_ASSERT_FALSE(saysDown());
 }
 
 static void test_turning_round_pauses_the_motor() {
@@ -338,56 +341,64 @@ static const char* pair() {
   return text;
 }
 
+// Runs until it rests. On the way it goes down no faster than homing does, and never calls itself down.
+static void goesDownWithoutSayingDown() {
+  run(60);   // the switch's debounce
+  for (uint32_t from = world.ms; !atRest() && world.ms - from < 20000;) {
+    TEST_ASSERT_GREATER_OR_EQUAL(-MOTOR_HOMING_DOWN_SPEED / 2 - 1, drive());
+    TEST_ASSERT_FALSE_MESSAGE(saysDown(), pair());
+  }
+  TEST_ASSERT_TRUE(atRest());
+  run(300);
+  TEST_ASSERT_FALSE_MESSAGE(saysDown(), pair());
+}
+
+// The lower switch is mended with the lift at the bottom: one raise homes it, and it lands as always
+static void worksAgainOnceMended() {
+  world.lowerWire = World::Wire::GOOD;
+  run(100);
+  console("clear");
+  console("up");
+  TEST_ASSERT_TRUE(until(atRest, 45000));
+  TEST_ASSERT_TRUE_MESSAGE(motion.isHomed(), motion.getErrorMessage());
+  TEST_ASSERT_GREATER_THAN(travel() - 120, height());
+  console("down");
+  TEST_ASSERT_TRUE(until(atRest, 15000));
+  run(300);
+  TEST_ASSERT_TRUE(onLowerSwitch());
+  TEST_ASSERT_TRUE_MESSAGE(saysDown(), pair());
+}
+
 // A switch that reads pressed part of the way (its wire opened) is not the end of the travel: homing
-// must not set its zero, or its top, there. Nor does the lift call itself down there, however often
-// somebody clears the error and sends it down.
+// must not set its zero, or its top, there. It goes on down, slowly, and ends in ERROR where it can't
+// go on. Nor does the lift call itself down, however often somebody clears the error and sends it down.
 static void test_homing_refuses_a_bottom_part_way_up() {
   world.height = switchedOnAt;
   boot();
   console("home");
   TEST_ASSERT_TRUE(until([] { return drive() < 0 && height() < wireOffAt; }, 20000));
   world.lowerWire = World::Wire::OFF;
-  TEST_ASSERT_TRUE(until(atRest, 200));
-  assertError("Homing travel ");
-  TEST_ASSERT_TRUE(printed("too short - check both limit switches"));
+  goesDownWithoutSayingDown();
+  assertError("Motor stalled and lower switch stuck pressed - check its plug");
   TEST_ASSERT_FALSE(motion.isHomed());
-  TEST_ASSERT_FALSE_MESSAGE(saysDown(), pair());
-  // Cleared and sent down, again and again: it stays where it is
-  run(300);
-  world.watch();
+  TEST_ASSERT_LESS_THAN(0, height());
   for (int i = 0; i < 3; i++) {
     console("clear");
     TEST_ASSERT_FALSE_MESSAGE(saysDown(), pair());
     console("down");
-    run(300);
-    if (switchedOnAt == 0) assertError("Lower switch still pressed - check its plug");
-    TEST_ASSERT_FALSE_MESSAGE(saysDown(), pair());
+    goesDownWithoutSayingDown();
   }
-  TEST_ASSERT_INT_WITHIN(1, lowest(), highest());
-  // The wire holds again: one down is enough, for by its counts the lift is at the bottom then
-  world.lowerWire = World::Wire::GOOD;
-  run(100);
-  console("clear");
-  console("down");
-  TEST_ASSERT_TRUE(until(atRest, 15000));
-  run(300);
-  TEST_ASSERT_TRUE(onLowerSwitch());
-  TEST_ASSERT_EQUAL_MESSAGE(IDLE, state(), motion.getErrorMessage());
-  TEST_ASSERT_TRUE_MESSAGE(saysDown(), pair());
-  TEST_ASSERT_FALSE(motion.isHomed());
-  console("up");
-  TEST_ASSERT_TRUE(until(atRest, 45000));
-  TEST_ASSERT_TRUE_MESSAGE(motion.isHomed(), motion.getErrorMessage());
-  console("down");
-  TEST_ASSERT_TRUE(until(atRest, 15000));
-  TEST_ASSERT_TRUE_MESSAGE(saysDown(), pair());
+  worksAgainOnceMended();
 }
 
 // What DroidNet's show sends for Lower while the lift does not say that it is down: a clear and a
-// down, then a down twice a second for half a minute. Nothing may move, and no answer may be "down".
+// down, then a down twice a second for half a minute. The first feels for the bottom; after it nothing
+// may move, and no answer may be "down".
 static void lowerInVain() {
   run(300);
   console("clear");
+  console("down");
+  TEST_ASSERT_TRUE(until(atRest, 1000));
   world.watch();
   for (int i = 0; i < 60; i++) {
     console("down");
@@ -433,9 +444,9 @@ static void test_a_loose_wire_near_where_it_was_switched_on_is_no_bottom() {
   world.lowerWire = World::Wire::GOOD;
   TEST_ASSERT_TRUE(until([] { return drive() < 0 && height() < 1650; }, 20000));
   world.lowerWire = World::Wire::OFF;
-  TEST_ASSERT_TRUE(until(atRest, 200));
-  assertError("Homing travel ");
-  TEST_ASSERT_FALSE(saysDown());
+  goesDownWithoutSayingDown();
+  assertError("Motor stalled and lower switch stuck pressed");
+  TEST_ASSERT_LESS_THAN(0, height());
   lowerInVain();
 }
 
@@ -449,9 +460,10 @@ static void test_a_travel_just_too_short_still_lands() {
   assertError("Homing travel ");
   run(300);
   TEST_ASSERT_TRUE(onLowerSwitch());
+  TEST_ASSERT_TRUE(saysDown());
   console("clear");
   console("down");
-  run(300);
+  run(1000);
   TEST_ASSERT_EQUAL(IDLE, state());
   TEST_ASSERT_TRUE(saysDown());
 }
@@ -472,12 +484,17 @@ static void test_a_wire_that_comes_off_on_the_way_up_is_no_landing() {
   run(300);
   TEST_ASSERT_TRUE(motion.getLowerLimit());
   TEST_ASSERT_FALSE_MESSAGE(saysDown(), pair());
-  for (const char* line : {"down", "clear", "down", "clear", "up", "stop", "clear", "down"}) {
+  for (const char* line : {"down", "stop", "clear", "down", "clear", "up", "stop", "clear", "down"}) {
     console(line);
     run(300);
     TEST_ASSERT_FALSE_MESSAGE(saysDown(), line);
   }
-  assertError("Lower switch still pressed - check its plug");
+  // That last down brings it all the way
+  goesDownWithoutSayingDown();
+  TEST_ASSERT_EQUAL(ERROR, state());
+  TEST_ASSERT_TRUE(printed("ower switch stuck pressed - check its plug"));
+  TEST_ASSERT_LESS_THAN(40, height());
+  worksAgainOnceMended();
 }
 
 // ... nor where a homing is stopped on its way down: it has been to the upper switch, so the lift
@@ -492,10 +509,10 @@ static void test_a_homing_stopped_on_its_way_down_is_no_landing() {
   run(300);
   TEST_ASSERT_FALSE_MESSAGE(saysDown(), pair());
   console("down");
-  run(300);
-  if (switchedOnAt == 0) assertError("Lower switch still pressed - check its plug");
-  TEST_ASSERT_FALSE_MESSAGE(saysDown(), pair());
-  TEST_ASSERT_TRUE(stillAndOff());
+  goesDownWithoutSayingDown();
+  assertError("Motor stalled and lower switch stuck pressed - check its plug");
+  TEST_ASSERT_LESS_THAN(0, height());
+  worksAgainOnceMended();
 }
 
 // Every trip that does not reach the bottom takes the counts a little further below the true height
@@ -525,40 +542,40 @@ static void test_trips_onto_the_switch_do_not_add_up_to_a_height() {
   }
 }
 
-// The wire comes off on the way down. The lift stops there and doesn't call itself down. Was it only
-// loose, the next down goes on to the switch; is it still off, that down says what is wrong.
+// The wire comes off on the way down. The lift goes on slowly and doesn't call itself down. Was it only
+// loose, it lands as always; is it still off at the bottom, the lift says what is wrong.
 static void test_a_lower_wire_that_comes_off_on_the_way_down() {
   boot();
-  console("home");
-  TEST_ASSERT_TRUE(until([] { return height() > 2000; }, 20000));
-  console("stop");   // so the first round is not homed
   for (bool homed : {false, true}) {
     for (bool stillOff : {false, true}) {
-      if (homed && !motion.isHomed()) homeLift();
-      if (homed) console("goto 2000");
-      else if (stillOff) { console("home"); until([] { return height() > 2000; }, 20000); console("stop"); }
-      TEST_ASSERT_TRUE(until(atRest, 15000));
+      if (homed) {
+        if (!motion.isHomed()) homeLift();
+        console("goto 2000");
+        TEST_ASSERT_TRUE(until(atRest, 15000));
+      } else {
+        console("home");
+        TEST_ASSERT_TRUE(until([] { return height() > 2000; }, 20000));
+        console("stop");   // so this round is not homed
+      }
       run(300);
       console("down");
       TEST_ASSERT_TRUE(until([] { return height() < 1200; }, 15000));
       TEST_ASSERT_EQUAL(homed, motion.isHomed());
       world.lowerWire = World::Wire::OFF;
       run(300);
-      TEST_ASSERT_EQUAL(IDLE, state());
-      TEST_ASSERT_TRUE(stillAndOff());
+      TEST_ASSERT_EQUAL(MANUAL_DOWN, state());
+      TEST_ASSERT_GREATER_THAN(800, height());
       TEST_ASSERT_FALSE(saysDown());
       if (stillOff) {
-        console("down");
-        run(300);
-        assertError("Lower switch still pressed - check its plug");
-        TEST_ASSERT_FALSE(saysDown());
+        goesDownWithoutSayingDown();
+        TEST_ASSERT_EQUAL(ERROR, state());
+        TEST_ASSERT_LESS_THAN(40, height());
+        worksAgainOnceMended();
+        continue;
       }
-      TEST_ASSERT_GREATER_THAN(1000, height());
       world.lowerWire = World::Wire::GOOD;
       run(100);
       TEST_ASSERT_FALSE(saysDown());
-      if (stillOff) console("clear");
-      console("down");
       TEST_ASSERT_TRUE(until(atRest, 15000));
       TEST_ASSERT_EQUAL(IDLE, state());
       TEST_ASSERT_TRUE(onLowerSwitch());
@@ -640,22 +657,21 @@ static void test_an_unplugged_lower_switch_stops_the_first_rise() {
   TEST_ASSERT_LESS_THAN(260, highest());
   // Cleared, it neither rises further nor calls itself down
   world.watch();
-  for (const char* move : {"up", "home", "goto 1500", "down"}) {
+  for (const char* move : {"up", "home", "goto 1500"}) {
     console("clear");
     console(move);
     run(300);
     assertError("Lower switch still pressed");
     TEST_ASSERT_INT_WITHIN(1, lowest(), highest());
+    TEST_ASSERT_FALSE(saysDown());
   }
-  // Plugged in again, it lands and homes
-  world.lowerWire = World::Wire::GOOD;
-  run(100);
+  // A down brings it back to the bottom, and it says why it doesn't call itself down
   console("clear");
   console("down");
-  TEST_ASSERT_TRUE(until(atRest, 15000));
-  TEST_ASSERT_EQUAL(IDLE, state());
-  TEST_ASSERT_TRUE(onLowerSwitch());
-  homeLift();
+  goesDownWithoutSayingDown();
+  assertError("Motor stalled and lower switch stuck pressed - check its plug");
+  TEST_ASSERT_LESS_THAN(0, height());
+  worksAgainOnceMended();
 }
 
 static void test_a_lower_switch_that_comes_unplugged_at_the_bottom_stops_the_next_rise() {
@@ -682,7 +698,7 @@ static void test_a_landing_is_not_taken_for_a_rise() {
   boot();
   console("down");
   TEST_ASSERT_TRUE(until(atRest, 15000));
-  TEST_ASSERT_INT_WITHIN(20, 0, motion.getPosition());
+  TEST_ASSERT_INT_WITHIN(25, height(), motion.getPosition());
   console("up");
   TEST_ASSERT_TRUE(until([] { return state() == MANUAL_UP || state() == ERROR; }, 30000));
   TEST_ASSERT_EQUAL_MESSAGE(MANUAL_UP, state(), motion.getErrorMessage());

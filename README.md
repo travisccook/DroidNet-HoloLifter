@@ -79,6 +79,14 @@ release/. Nothing else has been tested. If you build one, you are the second.
 What has changed since 1.0.2 and not been tried on a lift is listed at the
 start of [docs/TESTING_PLAN.md](docs/TESTING_PLAN.md).
 
+Firmware 1.1.2 has been tested on a computer only. It fixes a lift that could
+be left standing half way up: its lower switch read pressed there, and every
+#HLD ended at once. Now a #HLD that finds the switch pressed where the count
+says that the lift is up goes on down slowly, until the lift stops moving or
+the switch opens. It corrects a count that was wrong, and says so when it is the
+switch (docs/SERIAL_COMMANDS.md, "When the lower switch and the count
+disagree").
+
 Firmware 1.1.1 has been tested on a computer only, the whole firmware against
 a simulated lift included. It fixes what a code review found:
 
@@ -258,7 +266,7 @@ after it; after #HLH the lift rests just above the switch and answers 0
 The limit switches are normally closed, so a broken lower-switch wire reads
 as pressed. A lift that has counted itself up still answers 0 (1.1.1), but one
 that was switched on or restarted while raised, and has not been up to its
-upper switch since, then answers 1.
+upper switch or sent down since, then answers 1.
 Before relying on it, raise the lift and check that #HLL shows lower=0
 (docs/SERIAL_COMMANDS.md, "#HLQD").
 

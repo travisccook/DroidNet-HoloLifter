@@ -81,4 +81,20 @@
 // lift stopped above it is never reported at home.
 #define LOWER_SWITCH_REZERO_ABOVE_COUNTS 40
 
+// A lift that goes down with its lower switch pressed, where the count does
+// not say that it is down, feels for the bottom (1.1.2). It goes on at
+// MOTOR_APPROACH_SPEED_DOWN, the slowest speed known to move it down. On the
+// bottom it comes to rest within the way that the platform has left under the
+// switch, and LOWER_SWITCH_FEEL_STALL_MS later the motor is off. One that goes
+// further than LOWER_SWITCH_FEEL_COUNTS has a switch that reads pressed for
+// another reason (its plug, its wire, a cable that holds it).
+// NOT TRIED ON A LIFT, and the way from the switch to the end stop is NOT
+// MEASURED: it must be less than LOWER_SWITCH_FEEL_COUNTS. If the switch was
+// right at 17:36 on 2026-12-29, it is more than about 55: the lift coasted 39
+// counts on after the press was read, 20 to 30 ms after the switch closed.
+// Set too small, a lift with a wrong count ends its down in ERROR on the end
+// stop, not called down, and homes after a clear.
+#define LOWER_SWITCH_FEEL_COUNTS   100
+#define LOWER_SWITCH_FEEL_STALL_MS 250   // more than MOTOR_REFRESH_MS, or one lost write to the driver would look like the bottom
+
 #endif

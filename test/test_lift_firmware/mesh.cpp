@@ -242,10 +242,15 @@ static void test_an_unplugged_lift_not_yet_homed_answers_not_down_after_it_rose(
     wcb.say(line);
     run(300);
   }
-  TEST_ASSERT_EQUAL_STRING(";V,down,0", wcb.ask("#HLQDdown", ";V,").c_str());
+  // The #HLD brings it down, and the reason comes with it
+  do {
+    TEST_ASSERT_EQUAL_STRING(";V,down,0", wcb.ask("#HLQDdown", ";V,").c_str());
+  } while (state() == MANUAL_DOWN);
+  TEST_ASSERT_LESS_THAN(0, height());
   std::string status = wcb.ask("#HLQ", "#HL:STATUS");
   TEST_ASSERT_NOT_EQUAL_MESSAGE(std::string::npos, status.find("limits=0,1"), status.c_str());
-  TEST_ASSERT_NOT_EQUAL_MESSAGE(std::string::npos, status.find("error=Lower_switch_still_pressed_-_check_its_plug"), status.c_str());
+  TEST_ASSERT_NOT_EQUAL_MESSAGE(std::string::npos,
+                                status.find("error=Motor_stalled_and_lower_switch_stuck_pressed_-_check_its_plug"), status.c_str());
 }
 
 // The wire comes off for good while homing lowers the lift, and somebody presses Clear and Lower
@@ -260,19 +265,26 @@ static void test_after_a_homing_cut_short_the_show_hears_not_down() {
   wcb.say("#HLU");
   TEST_ASSERT_TRUE(until([] { return drive() < 0 && height() < 1500; }, 20000));
   world.lowerWire = World::Wire::OFF;
-  TEST_ASSERT_TRUE(until([] { return state() == ERROR; }, 200));
-  for (const char* line : {"#HLX", "#HLF0", "#HLX", "#HLD", "#HLD"}) {
+  run(60);
+  while (state() != ERROR) TEST_ASSERT_EQUAL_STRING("@V,q,0", wcb.ask("#HLA1,0,q,@", "@V,").c_str());
+  TEST_ASSERT_LESS_THAN(0, height());   // homing brought it down, and can't say so
+  for (const char* line : {"#HLX", "#HLF0", "#HLX", "#HLD", "#HLD", "#HLD"}) {
     wcb.say(line);
     run(300);
     TEST_ASSERT_EQUAL_STRING_MESSAGE("@V,q,0", wcb.ask("#HLA1,0,q,@", "@V,").c_str(), line);
     TEST_ASSERT_EQUAL_STRING_MESSAGE(";V,down,0", wcb.ask("#HLQDdown", ";V,").c_str(), line);
   }
   std::string status = wcb.ask("#HLQ", "#HL:STATUS");
-  TEST_ASSERT_NOT_EQUAL_MESSAGE(std::string::npos, status.find("error=Lower_switch_still_pressed_-_check_its_plug"), status.c_str());
-  // The wire mended, one Lower is enough
+  TEST_ASSERT_NOT_EQUAL_MESSAGE(std::string::npos,
+                                status.find("error=Motor_stalled_and_lower_switch_stuck_pressed_-_check_its_plug"), status.c_str());
+  // The wire mended, a Clear and a Raise home it, and the next Lower ends in a "down"
   world.lowerWire = World::Wire::GOOD;
   run(100);
   wcb.say("#HLX");
+  run(100);
+  TEST_ASSERT_EQUAL_STRING("@V,p,1", wcb.ask("#HLA2,60,p,@", "@V,").c_str());
+  wcb.say("#HLU");
+  TEST_ASSERT_TRUE(until([] { return state() == IDLE && motion.isHomed(); }, 45000));
   wcb.say("#HLD");
   TEST_ASSERT_TRUE(until([] { return state() == MANUAL_DOWN; }, 500));
   TEST_ASSERT_EQUAL_STRING("@V,q,0", wcb.ask("#HLA1,0,q,@", "@V,").c_str());

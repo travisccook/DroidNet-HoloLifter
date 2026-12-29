@@ -175,6 +175,7 @@ void runFresh(void (*test)(), const char* name, const char* file, int line);
 #define RUN_FRESH(test) runFresh(test, #test, __FILE__, __LINE__)
 
 void runMotionTests();   // motion.cpp
+void runLowerSwitchTests();   // lower_switch.cpp
 void runMeshTests();     // mesh.cpp
 void runUpdateTests();   // updates.cpp
 

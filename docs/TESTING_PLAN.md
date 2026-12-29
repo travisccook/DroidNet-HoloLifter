@@ -41,6 +41,7 @@ docs/RELAY_OTA_BENCH.md.
             ESP32-S3 image refused by the lift itself
             release/hololifter.factory.bin                           never flashed
     1.1.1   all of it                                                R1-R13
+    1.1.2   all of it                                                F1-F9
 
 ## 1. Native unit tests (no hardware)
 
@@ -101,7 +102,8 @@ use the clamped target; 1.1.0: the check's allowance comes from the homed
 travel and the rise since the last reference (counted on every moving pass),
 a homed #HLD or goto re-zeroes and a homed #HLU or goto re-anchors where it
 runs onto its switch, a stall below home with the pin open is the missed
-switch, and #HLX drops homing after a missed lower switch (only then).
+switch, and #HLX drops homing after an error about the lower switch (only then); 1.1.2:
+a down that feels for the bottom never runs faster than homing does.
 tools/test_holomesh_guard.py reads src/HoloMesh.cpp the same way and checks
 the guard's wiring: every line asks the guard first, a refusal is printed and
 broadcast, the guard's answers go out as #HLQD's do, every end that is not a
@@ -509,6 +511,7 @@ and locked open first):
                                                         2,700 (HOMING_TRAVEL_MIN_COUNTS). If it
                                                         is under 2,800, lower the constant
                                                         before relying on this version
+          (R2, R3 and R4 changed with 1.1.2: F5 to F7 replace them)
     R2    home; while it lowers from the top, pull      ERROR "Homing travel <n> too short -
           the lower switch's plug half way down;        check both limit switches", homed=0,
           hl #HLQDliftdown; clear, down, and ask        motor off; ;V,liftdown,0 each time; the
@@ -578,3 +581,46 @@ nothing moves):
                                                         lift keeps running 1.1.1
     R13   in maintenance mode, POST another classic     500 "not a HoloLifter image"; still
           ESP32 board's .bin (a WCB's) to /api/ota      there: POST /api/done, then #HLI
+
+## 10. Firmware 1.1.2: a lower switch and a count that disagree
+
+A #HLD no longer ends where the lower switch reads pressed and the count says
+that the lift is up: it feels for the bottom (docs/SERIAL_COMMANDS.md). It has
+passed the native tests and the Python tests: it has not been run on a lift.
+
+F1 and F2 come first: they measure what the rest assumes (F1 on any version). On
+the bench over USB, the lift out of the droid, nothing in its path, a hand on the
+power switch:
+
+    STEP  WHAT                                          EXPECT
+    ----  --------------------------------------------  ---------------------------------------
+    F1    home; limits; then goto 41, 60, 80, 100,      the height at which lower turns 0: the
+          limits after each                             switch lets go there
+    F2    goto 500, restart the ESP32, down;            no ERROR; the position, below 0, is how
+          position                                      far the platform went on after its switch
+                                                        closed. Well under 100
+                                                        (LOWER_SWITCH_FEEL_COUNTS), or raise
+                                                        that constant first. An ERROR "Motor
+                                                        stalled and lower switch stuck pressed"
+                                                        means that it is over 100
+    F3    restart the ESP32 with the lift down; down    it pushes for about half a second, the
+                                                        lift stays put, no ERROR, homed=0;
+                                                        hl #HLQDliftdown answers 1; the next
+                                                        down doesn't push
+    F4    home, goto 1500, down, five times             as with 1.1.0: "re-zeroed", no push
+    F5    home, goto 1500, down; at about 800 pull      it slows down and goes on; ERROR "Lower
+          the lower switch's plug                       switch stuck pressed" at about 0, not
+                                                        on the end stop; hl #HLQDliftdown is 0
+                                                        all the way
+    F6    the same, but put the plug back in at         it lands on the switch as always;
+          about 400                                     hl #HLQDliftdown answers 1
+    F7    home; while it lowers, pull the plug at       it goes on down and ends in ERROR at the
+          about 800 and leave it out; clear, down;      bottom; the second ERROR comes after
+          plug in, clear, up, down                      half a second of push; then it homes,
+                                                        rises, lands, and answers 1
+    F8    F5 again, and stop while it goes on slowly    it stops at once and answers 0; down
+                                                        goes on
+    F9    homed, at rest half way up: speed 50, then    it moves each time: a drive of about 40
+          goto 15 below where it stands, five times;    starts it from rest. The slow part uses
+          speed back to what it was                     30, and 60 after a quarter of a second
+                                                        without movement

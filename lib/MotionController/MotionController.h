@@ -190,7 +190,8 @@ public:
      * reason to call itself down (1.1.1): by its counts it stands well above
      * the lowest place it has been, or has not come far enough down from the
      * top that homing found. The switch is normally closed, so it reads
-     * pressed wherever the lift is when its plug or a wire is off
+     * pressed wherever the lift is when its plug or a wire is off. Nor does
+     * a press count that a down has yet to feel out, or could not (1.1.2)
      */
     bool lowerSwitchDoubtful() const;
 
@@ -296,7 +297,24 @@ private:
     int32_t aboveByTop;       // The same by the last top that homing found: HOMING_TRAVEL_MIN_COUNTS there (1.1.1)
 
     bool motorMissing;        // motorFault(): the driver never started
-    bool lowerSwitchFault;    // The ERROR is "Lower switch did not trigger": clearError() drops homing
+    bool lowerSwitchFault;    // The ERROR is "Lower switch did not trigger" or "... stuck pressed": clearError()
+                              // drops homing
+
+    // The lower switch's present press, from closing to opening (1.1.2; feelForBottom())
+    enum class Press : uint8_t {
+        PLAIN,     // open, or pressed with nothing against it
+        FEELING,   // pressed where the count doesn't say "down", and not felt out yet
+        STUCK      // the lift went on down under it for more than LOWER_SWITCH_FEEL_COUNTS: not the bottom
+    };
+    Press press;
+    int32_t pressFrom;        // Where the lift stood when the feeling began
+    bool pressEdge;           // ... and whether the switch closed there (a down that starts pressed has no edge)
+    bool pressRefuted;        // Felt out, and the count was too far off to call it the bottom: homing decides
+    bool felt;                // Felt out at feltAt: further downs don't push there again (until #HLX)
+    int32_t feltAt;
+    bool lowerWasOpen;        // The lower switch read open on the last pass
+    bool creep;               // This down met a press in doubt: slow until it ends
+    int32_t moveFrom;         // Where this move began
 
     // Rest supervision (IDLE/STOPPED/ERROR): re-send stop, see superviseRest()
     uint32_t restStopMs;
@@ -329,7 +347,7 @@ private:
     // ===== Safety Checks =====
 
     bool checkLimits(int8_t dir);  // Stop if a limit switch blocks commanded direction dir
-    bool checkStall();            // Detect stalled motor
+    bool checkStall(uint32_t ms = STALL_THRESHOLD_MS);  // Detect stalled motor: no movement for this long
     void restartStallClock();     // A move starts now; no change if the motor already runs
     bool checkMoveTimeout();      // A move ran longer than MOVEMENT_TIMEOUT_MS -> ERROR; true if faulted
     bool checkSoftLimits(int8_t direction);  // Check software position limits for given direction (+1=up, -1=down, 0=both)
@@ -341,6 +359,7 @@ private:
     void applyMargin(int32_t margin);  // Set margin; if homed, move the soft limits with it
     void dropHoming();  // Not homed any more: the travel and both switch positions are forgotten
     void lowerSwitchError(bool stalled);  // "Lower switch did not trigger": ERROR; #HLX then drops homing
+    void lowerSwitchErrorState(const char* message);  // ERROR about the lower switch; #HLX then drops homing
 
     // ===== The counting drift (1.1.0) =====
     // Up moves count fewer encoder counts than down moves over the same distance.
@@ -354,6 +373,15 @@ private:
     void referenceAtSwitch(int8_t dir);  // A homed move stopped on the switch ahead (dir +1 upper,
                                          // -1 lower): re-anchor or re-zero there if it ran onto it
     void positionReferenced();    // The position was just set at a switch: the drift starts again
+
+    // ===== A press of the lower switch that the count doesn't bear out (1.1.2) =====
+
+    bool headingUp() const;       // The present move is driving, or about to drive, the lift up
+    bool headingDown() const;     // ... down
+    uint8_t feelForBottom();      // A down with the lower switch pressed: the speed to go on down at, or 0 if
+                                  // the move has ended here
+    void feltTheBottom();         // The lift has stopped moving under the pressed switch: what that means
+    void beginMove();             // A manual move or a goto starts, or turns round: nothing met on the way yet
 
     // ===== Helper Functions =====
 

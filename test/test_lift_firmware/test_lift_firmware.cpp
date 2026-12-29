@@ -29,6 +29,7 @@ void runFresh(void (*test)(), const char* name, const char* file, int line) {
 int main() {
   UNITY_BEGIN();
   runMotionTests();
+  runLowerSwitchTests();
   runMeshTests();
   runUpdateTests();
   return UNITY_END();

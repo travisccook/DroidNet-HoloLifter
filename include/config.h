@@ -12,11 +12,9 @@
 #include "motion_config.h"  // motion constants (also used by the native tests)
 
 // ===== Firmware Version =====
-#define HOLOLIFTER_VERSION_BASE "1.1.1"   // a code review's fixes: homing refuses a travel that is too short, a rise
-                                          // stops when the lower switch never lets go, the motor driver's failsafe,
-                                          // a jam ends the move however often it is repeated, the radio is tried
-                                          // again at power-up, an update is kept only after 2 minutes, and no other
-                                          // board's image is taken over Wi-Fi
+#define HOLOLIFTER_VERSION_BASE "1.1.2"   // a down no longer ends at a lower switch that reads pressed where the
+                                          // count says otherwise: it goes on slowly until it is plain which of the
+                                          // two is wrong
 // The version the lift announces is the base plus the commit it was built from, as
 // scripts/build_version.py stamps it ("-dirty" for an uncommitted tree), so two builds never share
 // one; tools/make_release.py checks that the image carries it.
@@ -24,7 +22,7 @@
 #define HOLOLIFTER_COMMIT "unknown"
 #endif
 #define HOLOLIFTER_VERSION HOLOLIFTER_VERSION_BASE "-" HOLOLIFTER_COMMIT
-#define HOLOLIFTER_DATE    "2026-12-23"
+#define HOLOLIFTER_DATE    "2026-12-29"
 
 // ===== Hardware Pin Assignments =====
 

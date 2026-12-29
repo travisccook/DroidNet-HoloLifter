@@ -103,11 +103,21 @@ Red and black are motor power, not encoder power. Wrong wiring destroys parts.
 - `#HLQD` answers 1 only when the lift has reason to believe its lower switch
   (1.1.1): one that has counted itself well above its lowest place, or has not
   come far enough down from the top that homing found, answers 0 whatever the
-  switch reads. A panel closes over the lift on that answer.
+  switch reads, and so does one whose press is not felt out yet (below). A
+  panel closes over the lift on that answer.
+- The count and the lower switch can each be wrong, so neither ends a down on
+  its own where they disagree (1.1.2, `feelForBottom()`; not tried on a lift):
+  the lift goes on down slowly. It stops within `LOWER_SWITCH_FEEL_COUNTS`: it
+  is on the bottom, and the count is corrected, or homing dropped if it was
+  over 200 off. It gets further: the switch is stuck, a homed lift stops at
+  home by its count, and the move ends in ERROR. Keep the push small: the
+  slowest speed that moves the lift, motor off after 250 ms without movement,
+  and never again at a repeated `#HLD` (only after `#HLX`).
 - A loose limit-switch wire must never raise the lift out of reach (1.1.1):
   homing refuses a travel under `HOMING_TRAVEL_MIN_COUNTS`
   (include/motion_config.h), and a rise whose lower switch never lets go stops
-  after about 200 counts.
+  after about 200 counts. Only rises are refused then: `#HLD` must always be
+  able to bring the lift down (1.1.2).
 - The motor driver stops the motor by itself after half a second without a
   word from the ESP32. A move that it stopped ends in ERROR; it never goes on
   by itself (1.1.1).
@@ -122,11 +132,11 @@ Red and black are motor power, not encoder power. Wrong wiring destroys parts.
   pressed) keeps the position, so a raised lift never reads as home and a
   100-count bottom check on the position still catches it. Below home the
   allowance decides. `#HLX` after "Lower switch did not trigger" (either
-  form) drops homing, so the next `#HLD` runs onto the switch and zeroes
+  form) or "lower switch stuck pressed" drops homing, so the next `#HLD` runs onto the switch and zeroes
   there; every other `#HLX` keeps homing.
 - Limit switches are normally closed: LOW = not triggered, HIGH = triggered
   or wire broken. Check them every loop before driving the motor; a move
-  toward a triggered switch stops.
+  toward a triggered switch stops, except a down that feels for the bottom.
 - Emergency stop (`stop` / `#HLS`) halts the motor at once (no ramp), is
   handled ahead of any queued command, and also cuts the holofan's power.
   It never clears an ERROR: only `clear` / `#HLX` does.

@@ -64,6 +64,7 @@ struct World {
   double endBelow = 60, endAbove = 70;   // how far beyond the switches the end stops sit
   double speed = 0;        // counts a second, up positive
   bool   jammed = false;   // the platform does not move, whatever the motor does
+  int    startsAt = 0;     // a drive below this does not start it from rest (friction)
   double lowest = 0, highest = 0;   // since the last watch()
   void watch() { lowest = highest = height; }
 
@@ -73,10 +74,12 @@ struct World {
   int64_t encoderZero = 0;
   int64_t encoder() const { return (int64_t)floor(counted) + encoderZero; }
   void setEncoder(int64_t v) { encoderZero = v - (int64_t)floor(counted); }
+  void miscount(int64_t by) { encoderZero += by; }   // counts that no move made (up positive)
 
   // ---- the limit switches: normally closed to GND, pulled up, so open reads HIGH = pressed ----
   enum class Wire { GOOD, OFF, GROUNDED };   // OFF: unplugged, always HIGH. GROUNDED: always LOW
   Wire upperWire = Wire::GOOD, lowerWire = Wire::GOOD;
+  double heldFrom = 0, heldTo = 0;   // something else (a cable) holds the lower switch pressed between these heights
   static bool level(Wire wire, bool pressed) { return wire == Wire::OFF || (wire == Wire::GOOD && pressed); }
 
   // ---- the motor driver on the I2C bus ----
@@ -92,7 +95,7 @@ struct World {
   bool fan() const { return pin[4] == 1; }
   int  read(int p) const {
     if (p == 14) return level(upperWire, height >= travel);
-    if (p == 27) return level(lowerWire, height <= 0);
+    if (p == 27) return level(lowerWire, height <= 0 || (height > heldFrom && height <= heldTo));
     return pin[p];
   }
 
@@ -140,6 +143,7 @@ struct World {
     driver.tick();
     int    d = driver.drive();
     double want = d == 0 ? 0 : (d > 0 ? 1280 : -1540) * pow(fabs(d) / 127.0, 0.7);
+    if (fabs(speed) < 5 && abs(d) < startsAt) want = speed = 0;
     speed = jammed ? 0 : speed + (want - speed) * 0.05;   // follows the drive in about 20 ms
     double to = fmin(fmax(height + speed / 1000, -endBelow), travel + endAbove);
     counted += (to - height) * (to > height ? countsUp : 1.0);
