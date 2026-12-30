@@ -74,13 +74,19 @@ project. Product names belong to their owners.
 One lift, in one droid, since October 2026: motion, homing, limit switches,
 the fan relay, the mesh node, the lift guard, and over-the-air updates with
 automatic rollback (over Wi-Fi, and since 2026-12-14 over the mesh relay:
-release/README.md, "Bench results"), up to firmware 1.1.0-524e79c, the one in
-release/. Nothing else has been tested. If you build one, you are the second.
+release/README.md, "Bench results"), up to firmware 1.1.0-524e79c, and part of
+1.1.2-7393e1a, the one in release/ (below). Nothing else has been tested. If you
+build one, you are the second.
 What has changed since 1.0.2 and not been tried on a lift is listed at the
 start of [docs/TESTING_PLAN.md](docs/TESTING_PLAN.md).
 
-Firmware 1.1.2 has been tested on a computer only. It fixes a lift that could
-be left standing half way up: its lower switch read pressed there, and every
+Firmware 1.1.2 was tried on that lift on 2026-12-30: the update over the mesh,
+homing (its first one with the owner watching it come all the way down),
+heights, lowering, and one move by hand, which it noticed and recovered from.
+What it does when a plug or a switch fails, when it restarts while it is up, and
+on a lift of another length has been tested on a computer only. After the update
+watch the first homing: release/README.md, "After the update". It fixes a lift
+that could be left standing half way up: its lower switch read pressed there, and every
 #HLD ended at once. Now a #HLD that finds the switch pressed where the count
 says that the lift is up goes on down slowly, until the lift stops moving or
 the switch opens. It corrects a count that was wrong, and says so when it is the
@@ -338,7 +344,8 @@ relay-OTA build over Wi-Fi, below.) On the SignalBooster:
 
     python3 tools/mesh_ota_send.py --wcb <port> --target 15 release/manifest.json
 
-release/ holds 1.1.0-524e79c, the first relay release (release/README.md).
+release/ holds 1.1.2-7393e1a (release/README.md); 1.1.0-524e79c was the first
+relay release.
 
 (--target is the lift's WCB number, 15 by default.) The lift must be standing
 still: an update that starts while it moves is refused, and the sender does

@@ -1,13 +1,16 @@
 # HoloLifter firmware release
 
-Version 1.1.0-524e79c, built from commit 524e79c with pio run (pioarduino 55.03.312-1, Arduino-ESP32 3.3.12)
-and packaged by tools/make_release.py. It is 1.1.0 (the lift guard and the counting-drift changes) with
-updates over the WCB mesh relay: the first release that takes them.
+Version 1.1.2-7393e1a, built from commit 7393e1a with pio run (pioarduino 55.03.312-1, Arduino-ESP32 3.3.12)
+and packaged by tools/make_release.py. It brings down a lift whose lower switch and count disagree, notices
+a lift that was moved by hand, and makes sure of the bottom when it homes (README.md, "What has been
+tested"; docs/SERIAL_COMMANDS.md). It holds the changes of 1.1.1 too, which had no release of its own.
 
-Checked on one lift in a droid, over the mesh, on 2026-12-14: docs/RELAY_OTA_BENCH.md steps 0 to 6
-passed, except the parts listed as not run under "Bench results" below (manifest.json:
-tested_on_hardware true). hololifter.bin is byte for byte the image the lift runs at the end of that
-bench. hololifter.factory.bin has not been flashed on a board: untested.
+Tried on one lift in a droid on 2026-12-30: the update over the mesh, homing, heights, lowering, and one
+move by hand ("Bench results" below). What it does when a plug or a switch fails, when it restarts while
+the lift is up, and on a lift of another length than ours has been tested on a computer only
+(docs/TESTING_PLAN.md, sections 9 and 10), and docs/RELAY_OTA_BENCH.md has not been run again with it, so
+manifest.json says tested_on_hardware false. hololifter.bin is byte for byte the image that lift runs.
+hololifter.factory.bin has not been flashed on a board: untested.
 
     manifest.json            version, commit, chip family, image marker, and each file's
                              name, size and SHA-256 (the shared DroidNet relay format)
@@ -15,8 +18,8 @@ bench. hololifter.factory.bin has not been flashed on a board: untested.
     hololifter.factory.bin   whole flash image for offset 0x0 over USB (bootloader, partitions, app)
 
     FILE                     BYTES    SHA-256
-    hololifter.bin           1112960  98c658262b3854e1802be47c9be8afa481fbef8fb6f4d7bb39bf781147f89d53
-    hololifter.factory.bin   1178496  c6815f5c982c487a2a2d735d6268597399bbb382f4adf48ce7117688b0b475c4
+    hololifter.bin           1121056  048f53ee02f47ab53b1a06a5c31b2faece09ba26c433f173cf67219b050720c0
+    hololifter.factory.bin   1186592  7e131434add0380235730cc14a39852c4fa429c212306d205802ca4cf8f1ac44
 
 manifest.json is the file for a program to read. DroidNetSignalBooster
 tools/mesh_ota_send.py checks it before it sends anything: ota.method
@@ -34,9 +37,42 @@ SignalBooster, with release/ copied there:
 
     python3 tools/mesh_ota_send.py --wcb <port> --target 15 release/manifest.json
 
-The lift has to run a relay-OTA build already (this one or later). A lift on a
-build without relay OTA (1.1.0, for one) gets this build once over Wi-Fi,
-below; the bench's step 0 did that, from 1.1.0.
+The lift has to run a relay-OTA build already (1.1.0-524e79c or later). A lift on
+a build without relay OTA (1.1.0, for one) gets this build once over Wi-Fi,
+below; the bench of 1.1.0-524e79c did that, from 1.1.0.
+
+Leave the lift switched on for 3 minutes after the update: a restart before that
+brings the old version back.
+
+## After the update: watch the first homing
+
+This version remembers how far the lift travels, and refuses any later homing that
+comes out a tenth shorter. The first homing teaches it, and it has nothing to
+compare that one with. So, with nothing over the lift that it could hit or that
+could close onto it, and a hand on its power switch:
+
+- Home it (#HLH) and watch the platform come all the way down onto its lower
+  switch before it rises a little. It pushes at the bottom for about half a
+  second, this once. If the motor still runs two seconds after that, switch it off.
+- If it stopped higher up, something holds the platform or the switch. Free it,
+  then #HLX, #HLD, #HLTRVRST and #HLH, and watch again.
+- After you rebuild the lift or move a switch: #HLTRVRST, #HLH, and watch again.
+
+Known limits, found on a computer only:
+
+- A lift whose drive slips on its end stop from the start, or whose end stop is
+  more than about 300 counts below its lower switch, homes and rises, but never
+  answers "down" (#HLQD stays 0). A panel gated on that answer then stays open.
+- Something that holds the lower switch pressed less than a tenth of the travel
+  above the bottom, and stops the platform there, is still taken for the bottom.
+- Switched on half way up with the lower switch's wire off, the lift answers
+  "down" until its first #HLD.
+
+With DroidNet's HoloFan show: on the lift it was tried with a build later than the
+public 3.5.0. With 3.5.0's own show it was run against a simulated lift only (3120
+cases of a button pressed under a fault): the panel never closed onto a raised
+HoloFan (7 cases with 1.1.0). Later builds also send #HLTRVRST for a person who
+holds Clear; with 3.5.0 send it by hand.
 
 ## Updating over Wi-Fi (fallback)
 
@@ -53,6 +89,27 @@ rolls back to the previous image. docs/MAINTENANCE_API.md has the whole
 procedure and the rollback rule.
 
 ## Bench results
+
+### 1.1.2-7393e1a, 2026-12-30
+
+One lift in a droid, the dome off, the owner beside it, from 1.1.0-524e79c:
+
+    WHAT                                    RESULT
+    --------------------------------------  ------------------------------------------
+    update over the mesh                    passed: sent in 431 s; the sender saw the
+                                            new version, 570 s in all; still running
+                                            it an hour later, no power-up in between
+    the first homing                        passed: travel 2989, seen to come all the
+                                            way down; two later ones 2988 and 2987
+    goto 930 to 2470, the fan off, and      passed: each stood within 4 of its height
+    one at 1450 with the fan then on
+    #HLD from there                         passed each time: on its switch, re-zeroed
+    lifted by hand from down, motor off     passed: it said so and was not homed any
+                                            more; the next #HLD landed on its switch
+    a restart or a power cut while up,      not run: untested
+    pulled plugs, the fan on for long
+
+### 1.1.0-524e79c, 2026-12-14 (the release before this one)
 
 On 2026-12-14, on one lift in a droid (not a bench lift, so nothing that needs
 hands was done), sending from a SignalBooster with tools/mesh_ota_send.py

@@ -143,7 +143,7 @@ Red and black are motor power, not encoder power. Wrong wiring destroys parts.
 - With both switches pressed only `#HLD` runs, slowly, and it ends in ERROR
   (1.1.2). Never refuse it: it is the one way down that needs neither switch.
 - Nothing counts reliably while a hand moves the platform: the drive slips
-  (1.1.2, `watchCountAtRest()`; not tried on a lift). At rest, more than
+  (1.1.2, `watchCountAtRest()`; tried once on a lift). At rest, more than
   `REST_MOVED_COUNTS` away from where the lift settled drops homing, and so
   does an upper switch that reads pressed further below its place than
   `driftAllowance()`, at rest or at the end of a rise: the next raise homes,

@@ -6,10 +6,10 @@ right.
 
 ## Still untried on a lift
 
-One lift, in one droid, runs 1.1.0-524e79c. Of what 1.0.2 and the releases
+One lift, in one droid, runs 1.1.2-7393e1a (since 2026-12-30). Of what 1.0.2 and the releases
 after it changed, this is what nobody has tried on a lift: the one list of it,
 so other pages need not say it again. Take a step off when it has passed. What
-the droid could show has passed there (2026-12-08 and 2026-12-14, noted in each
+the droid could show has passed there (2026-12-08, -14 and -30, noted in each
 section); most of the rest needs a USB cable, a switch wire or the driver's
 plug, so a lift on the bench. The steps are in the sections below and in
 docs/RELAY_OTA_BENCH.md.
@@ -41,7 +41,8 @@ docs/RELAY_OTA_BENCH.md.
             ESP32-S3 image refused by the lift itself
             release/hololifter.factory.bin                           never flashed
     1.1.1   all of it                                                R1-R13
-    1.1.2   all of it                                                F1-F27
+    1.1.2   all but F4, F10, F11 and the first homings of F18        F1-F3, F5-F9,
+            (section 10, "Tried on 2026-12-30")                      F12-F27
 
 ## 1. Native unit tests (no hardware)
 
@@ -402,7 +403,7 @@ before calling the lower switch missed, counts a stall below home with the
 switch's pin open as the same fault, and drops homing when #HLX clears that
 error. It has passed the native and Python tests, and was compiled for the
 board as the 1.1.0 release (release/ at tag v1.1.0; release/ now holds
-1.1.0-524e79c, which keeps these changes). On 2026-12-08 the droid steps
+1.1.2-7393e1a, which keeps these changes). On 2026-12-08 the droid steps
 P11, P12 and P17 passed on one lift in a droid: in P11's ten cycles the lift
 stopped on its lower switch between -2 and -5, with no creep, and after P17's
 ten sweeps at -2. Until each other step below has been done, treat its EXPECT
@@ -592,7 +593,25 @@ nothing moves):
 
 A #HLD no longer ends where the lower switch reads pressed and the count says
 that the lift is up: it feels for the bottom (docs/SERIAL_COMMANDS.md). It has
-passed the native tests and the Python tests: it has not been run on a lift.
+passed the native tests and the Python tests. Part of it has been run on a lift:
+
+### Tried on 2026-12-30
+
+1.1.2-7393e1a, on one lift in a droid, the dome off, the owner beside it, over
+the mesh from DroidNet's HoloFan show (a build later than its public 3.5.0):
+
+    F18   the first homing: "Travel distance" 2989, one push at the bottom, the motor
+          off within two seconds, homed=1; the owner saw it come all the way down.
+          Two later ones: 2988 and 2987. Not run: homing after a restart
+    F4    down from 1500 twice, from about 1450, 930 and 1530 once each: "re-zeroed"
+          with the count 1 off at most where it was logged, no push, no ERROR
+    F10   lifted by hand from down, the motor off: "The lift moved with the motor off
+          (it stood at -4)", once; homed=0; #HL:BOOT rst=3 home=moved moved=644, pos
+          640. Not measured: the true height, and how far the shaft turned
+    F11   the next #HLD: homing's speed, landed on its switch at a count of -47,
+          "position zeroed, not homed", no ERROR. DroidNet's show homed it then, by
+          itself. #HLQD's answer was not logged
+
 
 The first steps measure what the rest assumes, so take them in this order: F1
 (any version), F18, F5, F2. F5 comes before F2 since "it doesn't move, so it is

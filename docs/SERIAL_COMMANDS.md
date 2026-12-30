@@ -246,7 +246,8 @@ Queries (reply):
 
 #### #HL:BOOT: why it restarted, and why it is not homed (1.1.2)
 
-NOT TRIED ON A LIFT. A second line behind each #HL:INFO, and behind the
+Tried on one lift on 2026-12-30: rst=3, home=ok and home=moved; nothing else of
+it. A second line behind each #HL:INFO, and behind the
 #HL:STATUS of a lift that is at rest and not homed. The two older lines keep
 their form: DroidNet's show takes one with another field for no answer.
 
@@ -471,8 +472,10 @@ a full rise), and the next #HLD ends in a 1.
 
 #### A lift moved by hand (1.1.2)
 
-NOT TRIED ON A LIFT. The drive slips when a hand moves the platform. On
-2026-12-29 a lift was lifted by hand from its lower switch, with the motor off,
+Tried once on a lift, on 2026-12-30: lifted by hand from its lower switch to a
+count of 640, it was no longer homed, and the next #HLD landed on its switch. The
+rest of this section is NOT TRIED ON A LIFT. The drive slips when a hand moves the
+platform. On 2026-12-29 a lift was lifted by hand from its lower switch, with the motor off,
 to about 1,571, and counted 736 of them. It stayed homed, so its next #HLU met
 the upper switch at 2,141 instead of 2,980, kept that count, and the next #HLD
 would have missed the lower switch.
