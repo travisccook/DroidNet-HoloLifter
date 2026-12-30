@@ -147,7 +147,7 @@ Motion (silent):
                     driver not found" cannot be cleared: fix the wiring and
                     restart. A move that has risen 400 counts with the lower
                     switch still reading pressed ends in ERROR too (1.1.1,
-                    error=Lower_switch_still_pressed_-_check_its_plug), and
+                    error=Lower_switch_still_pressed_-_check_its_plug_then_lower), and
                     so does every rise after #HLX until the switch reads open
                     or the lift has gone down again. #HLX and #HLD bring it
                     down (1.1.2; 1.1.1 refused that too). Before 1.1.1 such a
@@ -215,8 +215,10 @@ Configuration (silent; speed and margin auto-save):
                     way. Free cables first. Refused while the lift moves. The
                     console answers "OK the travel of <n> is forgotten ..."
                     (over the mesh too, as a remote-terminal line). DroidNet's
-                    show never sends it, and nothing else should by itself. No
-                    shorter spelling works
+                    show sends it only when a person holds Clear, having seen
+                    the HoloFan all the way down, where a homing just ended as
+                    too short; nothing should send it by itself. No shorter
+                    spelling works
     #HLR            reboot (stops the lift first; homing is lost). In the
                     first 2 minutes after an update it brings the old
                     version back (1.1.1: "After an OTA" in
@@ -452,7 +454,7 @@ pushes, or about 1.3 s of ones that #HLS cut short. The console says "Down: it h
 that was in ERROR goes back into it.
 
 Homing is done only once the lower switch has opened again on the way up. If it
-doesn't, homing ends in ERROR (error=Lower_switch_still_pressed_-_check_its_plug)
+doesn't, homing ends in ERROR (error=Lower_switch_still_pressed_-_check_its_plug_then_lower)
 and the lift is not homed.
 
 #### Both switches read pressed

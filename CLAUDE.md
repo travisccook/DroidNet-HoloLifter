@@ -130,8 +130,9 @@ Red and black are motor power, not encoder power. Wrong wiring destroys parts.
   A travel a tenth shorter is refused every time, for a cable that stops the
   platform and presses the switch measures the same one again and again, and
   believed, the lift would say "down" up there. Only a person makes it forget
-  (`resettravel`, `#HLTRVRST`: `forgetTravel()`); nothing in the firmware and
-  nothing in DroidNet's show may call that. Lowering works all the while. Else
+  (`resettravel`, `#HLTRVRST`: `forgetTravel()`): nothing in the firmware may
+  call that, and DroidNet's show sends it only for a person who holds Clear with
+  the HoloFan seen all the way down. Lowering works all the while. Else
   never refuse a lift for good: one without its end
   stop within `LOWER_SWITCH_FEEL_COUNTS` homes unproven (`homedSure`): it
   rises, but each of its landings has to find the end stop.

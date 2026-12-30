@@ -185,7 +185,7 @@ static void test_a_switch_that_stays_pressed_does_not_end_a_down() {
   console("clear");
   console("up");
   TEST_ASSERT_TRUE(rests());
-  assertError("Lower switch still pressed - check its plug");
+  assertError("Lower switch still pressed - check its plug then lower");
   TEST_ASSERT_LESS_THAN(LOWER_SWITCH_RISE_COUNTS + 60, height());
   TEST_ASSERT_FALSE(saysDown());
   console("clear");
@@ -277,7 +277,7 @@ static void test_a_count_that_jumps_as_a_raise_begins_does_not_refuse_the_next_o
   console(wayOut);
   world.miscount(LOWER_SWITCH_RISE_COUNTS);
   TEST_ASSERT_TRUE(rests());
-  assertError("Lower switch still pressed - check its plug");
+  assertError("Lower switch still pressed - check its plug then lower");
   TEST_ASSERT_LESS_THAN(40, height());
   console("clear");
   console("down");

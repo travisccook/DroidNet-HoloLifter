@@ -95,7 +95,7 @@ void MotionController::update() {
         if (press == Press::PLAIN) {  // no sign of being down until a down has felt the bottom
             doubtPress(false);
         }
-        enterErrorState("Lower switch still pressed - check its plug");
+        enterErrorState("Lower switch still pressed - check its plug then lower");
         return;
     }
 

@@ -665,7 +665,7 @@ static void test_an_unplugged_lower_switch_stops_the_first_rise() {
   console("relay on");
   console("up");
   TEST_ASSERT_TRUE(until(atRest, 20000));
-  assertError("Lower switch still pressed - check its plug");
+  assertError("Lower switch still pressed - check its plug then lower");
   run(500);
   TEST_ASSERT_GREATER_THAN(150, height());
   TEST_ASSERT_LESS_THAN(LOWER_SWITCH_RISE_COUNTS + 60, highest());
