@@ -8,8 +8,10 @@
 #include <Preferences.h>
 #include <unity.h>
 #include <functional>
+#include <new>
 #include <string>
 #include <vector>
+#include "LimitSwitch.h"
 #include "MotionController.h"
 #include "MotorControl.h"
 #include "WcbNode.h"
@@ -26,6 +28,18 @@ constexpr uint8_t LIFT_ID = 15;
 
 inline void boot() {
   try { setup(); } catch (Restarted&) {}
+}
+
+// The board starts again by itself, the lift standing where it is: RAM is as at a power-up, RTC memory isn't.
+// (The mesh part of it can't start twice in one process: ask over the console.)
+extern LimitSwitch upperLimit, lowerLimit;
+extern ESP32Encoder encoder;
+inline void restartBoard(int reason) {
+  world.resetReason = reason;
+  new (&motion) MotionController(motor, encoder, upperLimit, lowerLimit);
+  new (&upperLimit) LimitSwitch(UPPER_LIMIT_PIN, LIMIT_DEBOUNCE_MS);
+  new (&lowerLimit) LimitSwitch(LOWER_LIMIT_PIN, LIMIT_DEBOUNCE_MS);
+  boot();
 }
 
 // One pass of loop() (about 10 ms). False once the firmware has restarted.
@@ -214,6 +228,7 @@ void runMotionTests();   // motion.cpp
 void runLowerSwitchTests();   // lower_switch.cpp
 void runByHandTests();   // by_hand.cpp
 void runHardLiftTests(); // hard_lift.cpp
+void runOtherLiftTests(); // other_lifts.cpp
 void runMeshTests();     // mesh.cpp
 void runUpdateTests();   // updates.cpp
 

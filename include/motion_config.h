@@ -41,18 +41,19 @@
 // Homing
 #define HOMING_BACKOFF_MAX_COUNTS 150    // Max travel down to get off the upper switch before homing calls it a fault
 
-// The least travel from switch to switch that homing accepts (1.1.1). The
-// switches are normally closed, so a wire that opens for a moment reads
-// pressed wherever the lift is; taken for the bottom, it would set the zero
-// there, and the lift would report itself down while the fan is still up.
-// Less than this ends homing in ERROR. Set it for the lift: about 6 % under
-// the shortest good homing. Good homings on this one measured 2,990 at first,
-// 2,936 and about 2,876 a week later. Every homing prints its travel ("Travel
-// distance"), and so does the ERROR; after a switch is moved, or on another
-// lift, this number must follow. Nor does the lift call itself down (#HLQD)
-// before it has come this far down from the top that homing found, less
-// LOWER_SWITCH_RELEASE_COUNTS.
-#define HOMING_TRAVEL_MIN_COUNTS 2700
+// The least travel from switch to switch that homing accepts. The switches are
+// normally closed, so a wire that opens for a moment reads pressed wherever the
+// lift is; taken for the bottom, it would set the zero there, and the lift would
+// report itself down while the fan is still up. Homing therefore compares its
+// travel with the last one that it has proven (kept in the flash): one that is
+// a tenth or more shorter ends in ERROR, once, and the next homing goes by what
+// it finds (1.1.2). This number is only for a lift that has proven none yet: any
+// lift is longer. (1.1.1 had a fixed 2,700 here and refused every shorter lift.
+// Good homings on ours: 2,990 at first, 2,936 and about 2,876 a week later.)
+// Nor does the lift call itself down (#HLQD) before it has come down from the
+// top that homing found by its known travel, less LOWER_SWITCH_RELEASE_COUNTS.
+#define HOMING_TRAVEL_MIN_COUNTS 500
+#define HOMING_TRAVEL_SHORTER_DIV 10     // shorter by travel / this, or more: ERROR
 
 // Homed #HLD: ERROR if the lower switch has not triggered driftAllowance()
 // counts below where homing found it (a switch whose signal is shorted to GND
@@ -69,11 +70,16 @@
 #define LOWER_SWITCH_OVERRUN_COUNTS 40   // the smallest allowance (and 1.0.3's only one)
 #define DRIFT_TOLERANCE_TRAVEL_DIV  20   // allowance = travel / 20, or 40 + rise / 20, when larger
 
-// A lift that has risen this far while its lower switch kept reading pressed
-// stops in ERROR: the switch lets go within a few counts, so its plug or a
-// wire is off (1.1.1). Nor is a lift that stands further than this above the
-// lowest place it has been taken for down, whatever the switch reads (#HLQD).
+// A lift that stands further than this above the lowest place it has been is not
+// taken for down, whatever the switch reads (#HLQD, 1.1.1).
 #define LOWER_SWITCH_RELEASE_COUNTS 200
+
+// A lift that has risen this far while its lower switch kept reading pressed
+// stops in ERROR: from its end stop it is through its way under the switch by
+// then (LOWER_SWITCH_DEEP_COUNTS, and what it rolls on), and the switch lets go
+// within a few counts, so its plug or a wire is off. 1.1.1 had 200, which a
+// lift with more way than that under its switch could not leave.
+#define LOWER_SWITCH_RISE_COUNTS 400
 
 // A homed #HLD or goto that runs onto the lower switch re-zeroes the position
 // there only when the switch reads pressed at most this many counts above
@@ -97,15 +103,20 @@
 // motor is off. One that goes further than LOWER_SWITCH_FEEL_COUNTS has a
 // switch that reads pressed for another reason (its plug, its wire, a cable
 // that holds it).
+// Where nothing speaks against the press (not homed, or pressed where the count
+// has the switch) it may go on for LOWER_SWITCH_DEEP_COUNTS, as another lift may
+// have more way there. But homing takes a travel for proven only within
+// LOWER_SWITCH_FEEL_COUNTS; with one that is not, every #HLD goes on to the end
+// stop before the lift calls itself down.
 // NOT TRIED ON A LIFT, and the way from the switch to the end stop is NOT
-// MEASURED: it must be less than LOWER_SWITCH_FEEL_COUNTS. If the switch was
-// right at 17:36 on 2026-12-29, it is more than about 55: the lift coasted 39
-// counts on after the press was read, 20 to 30 ms after the switch closed.
+// MEASURED. If the switch was right at 17:36 on 2026-12-29, it is more than
+// about 55: the lift coasted 39 counts on after the press was read, 20 to 30 ms
+// after the switch closed.
 // Set too small, a lift with a wrong count ends its down in ERROR on the end
-// stop, not called down, and homing ends in the same ERROR as long as it has no
-// travel to go by. Set too large, a wire that comes off so close to the bottom
-// is taken for the bottom's own press, and the count is that much off.
+// stop, not called down. Set too large, a wire that comes off so close to the
+// bottom is taken for the bottom's own press, and the count is that much off.
 #define LOWER_SWITCH_FEEL_COUNTS   150
+#define LOWER_SWITCH_DEEP_COUNTS   300
 #define LOWER_SWITCH_FEEL_SPEED    38
 #define LOWER_SWITCH_FEEL_STALL_MS 250   // more than MOTOR_REFRESH_MS, or one lost write to the driver would look like the bottom
 
@@ -113,8 +124,10 @@
 // no down starts another push until the lift has moved, or nothing has pushed
 // for PUSH_REST_MS (1.1.2). One push counts for up to 620 ms, the last slow way
 // to the end stop included (up to 750 on a stiff lift), so that allows two
-// whole ones.
+// whole ones. The same rest follows a way down under a press that has found no
+// end stop where there must be one: the drive may be slipping on it.
 #define PUSH_MAX_MS   800
 #define PUSH_REST_MS  10000
+#define SPRING_BACK_COUNTS 100   // the most that the gears let go after a push (not measured)
 
 #endif

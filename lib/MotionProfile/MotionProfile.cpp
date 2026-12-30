@@ -153,8 +153,8 @@ int32_t backoffStart(bool unfinished, int32_t storedStart, int32_t position) {
   return unfinished ? storedStart : position;
 }
 
-bool travelPlausible(int32_t travel) {
-  return travel >= HOMING_TRAVEL_MIN_COUNTS;
+bool travelPlausible(int32_t travel, int32_t known) {
+  return travel >= (known > 0 ? known - known / HOMING_TRAVEL_SHORTER_DIV : HOMING_TRAVEL_MIN_COUNTS);
 }
 
 }  // namespace motionprofile

@@ -258,6 +258,7 @@ static void test_an_unplugged_lift_not_yet_homed_answers_not_down_after_it_rose(
 // The wire comes off for good while homing lowers the lift, and somebody presses Clear and Lower
 // without looking: the lines DroidNet's show writes then. It shuts its panel on a 1.
 static void test_after_a_homing_cut_short_the_show_hears_not_down() {
+  knownTravel(travel());   // homed on an earlier evening
   configureMesh();
   Wcb wcb(1);
   boot();
@@ -298,6 +299,7 @@ static void test_after_a_homing_cut_short_the_show_hears_not_down() {
 // Homing met a false top (the upper switch's wire opened for a moment). The show's Lower can't end with a
 // "down" then, but its next Raise, which clears no error, homes the lift, and the Lower after it does.
 static void test_after_a_false_top_the_shows_raise_homes_the_lift() {
+  knownTravel(travel());   // homed on an earlier evening
   configureMesh();
   Wcb wcb(1);
   boot();

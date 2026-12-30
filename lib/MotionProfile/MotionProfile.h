@@ -157,10 +157,11 @@ uint8_t clampSpeed(int32_t speed);
 // (so repeated homing cannot restart the distance cap), else here.
 int32_t backoffStart(bool unfinished, int32_t storedStart, int32_t position);
 
-// Whether a travel measured by homing is believable: nearly the whole lift
-// (HOMING_TRAVEL_MIN_COUNTS). Less means one of the two switches read pressed
-// part of the way.
-bool travelPlausible(int32_t travel);
+// Whether a travel measured by homing is believable: nearly as long as the one
+// known before (HOMING_TRAVEL_SHORTER_DIV), or longer. Less means that one of
+// the two switches read pressed part of the way. With none known (0) only one
+// that no lift has is refused (HOMING_TRAVEL_MIN_COUNTS).
+bool travelPlausible(int32_t travel, int32_t known);
 
 }  // namespace motionprofile
 

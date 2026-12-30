@@ -98,6 +98,12 @@ static void test_a_wrong_kept_travel_does_no_harm() {
   if (heldTo > 0) knownTravel((int)heldTo);
   else memset(world.eeprom, 0xFF, sizeof(world.eeprom));
   boot();
+  if (heldTo > 3000) {   // refused once, and then it goes by what it finds
+    console("home");
+    TEST_ASSERT_TRUE(rests());
+    assertError("Homing travel ");
+    console("clear");
+  }
   homeLift();
   if (heldTo != 2705) TEST_ASSERT_GREATER_THAN_MESSAGE(0, (int)world.pushedDownMs, "took it for a travel");
   TEST_ASSERT_INT_WITHIN(45, travel(), keptTravel());
@@ -193,6 +199,7 @@ static void test_a_clear_and_a_down_check_a_landing_again() {
 static void test_a_stiff_lift_that_slows_down_is_not_on_the_bottom() {
   useLift(lift);
   world.height = 900;
+  knownTravel(travel());   // homed on an earlier evening
   boot();
   world.eachMs.push_back([] { if (world.height < heldTo) world.lowerWire = World::Wire::OFF; });
   console("down");
@@ -328,7 +335,7 @@ static void assertComesDownBetweenTwoPressedSwitches() {
     int at = height();
     console(line);
     TEST_ASSERT_TRUE(rests());
-    TEST_ASSERT_LESS_THAN_MESSAGE(at + 250, height(), line);
+    TEST_ASSERT_LESS_THAN_MESSAGE(at + LOWER_SWITCH_RISE_COUNTS + 60, height(), line);
   }
   world.lowerWire = world.upperWire = World::Wire::GOOD;
   run(100);
@@ -353,6 +360,7 @@ static void test_both_switches_pressed_a_down_comes_down() {
   useLift(lift);
   if (from < 0) {
     world.height = -from;
+    knownTravel(travel());   // homed on an earlier evening
   }
   if (from > 0) {
     boot();

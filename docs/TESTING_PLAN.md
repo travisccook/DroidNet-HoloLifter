@@ -41,7 +41,7 @@ docs/RELAY_OTA_BENCH.md.
             ESP32-S3 image refused by the lift itself
             release/hololifter.factory.bin                           never flashed
     1.1.1   all of it                                                R1-R13
-    1.1.2   all of it                                                F1-F22
+    1.1.2   all of it                                                F1-F26
 
 ## 1. Native unit tests (no hardware)
 
@@ -108,6 +108,9 @@ test/test_lift_firmware/by_hand.cpp has the lift moved by hand (1.1.2).
 test/test_lift_firmware/hard_lift.cpp runs what 1.1.2 does under a pressed switch
 on four lifts: as first guessed, stiff (friction), deep under the switch with
 gears that spring back, and all of that (harness.h, LIFTS). None is measured.
+test/test_lift_firmware/other_lifts.cpp has lifts unlike ours (a shorter travel,
+more way under the switch, a drive that slips on its end stop) and a board that
+restarts by itself with the lift up.
 tools/test_holomesh_guard.py reads src/HoloMesh.cpp the same way and checks
 the guard's wiring: every line asks the guard first, a refusal is printed and
 broadcast, the guard's answers go out as #HLQD's do, every end that is not a
@@ -511,10 +514,9 @@ and locked open first):
 
     STEP  WHAT                                          EXPECT
     ----  --------------------------------------------  ---------------------------------------
-    R1    home, three times; note "Travel distance"     homed=1 each time, the travel well over
-                                                        2,700 (HOMING_TRAVEL_MIN_COUNTS). If it
-                                                        is under 2,800, lower the constant
-                                                        before relying on this version
+    R1    home, three times; note "Travel distance"     homed=1 each time. With 1.1.1 the travel
+                                                        must be well over 2,700; 1.1.2 compares
+                                                        it with the last one instead
           (R2, R3 and R4 changed with 1.1.2: F5 to F7 replace them)
     R2    home; while it lowers from the top, pull      ERROR "Homing travel <n> too short -
           the lower switch's plug half way down;        check both limit switches", homed=0,
@@ -530,7 +532,7 @@ and locked open first):
           first: anything over the lift open),          still out); the down does not move it, no
           down, and ask                                 ERROR, ;V,liftdown,0; the up homes and
                                                         rises; after the last down ;V,liftdown,1
-    R3    restart it down, lower switch unplugged;      it stops about 200 counts up in ERROR
+    R3    restart it down, lower switch unplugged;      it stops about 400 counts up in ERROR
           up                                            "Lower switch still pressed - check its
                                                         plug"; hl #HLQDliftdown answers 0
     R4    then clear, down; plug the switch in,         the first down ends in the same ERROR
@@ -605,14 +607,15 @@ of the droid, nothing in its path, a hand on the power switch:
     F18   home, the first time with 1.1.2; note         it slows down on the switch, pushes for
           "Travel distance"; home again; restart the    about half a second, rises to about 40;
           ESP32, home                                   homed=1. The second and third don't push:
-                                                        they stop on the switch. An ERROR "Motor
-                                                        stalled and lower switch stuck pressed":
-                                                        the way under the switch is over 150
-                                                        (LOWER_SWITCH_FEEL_COUNTS); stop here.
-                                                        A push that goes on for more than a
-                                                        second: switch it off. The drive slips
-                                                        on the end stop then, the encoder counts
-                                                        on, and only the timeout would end it
+                                                        they stop on the switch. "Homed, but its
+                                                        end stop was not within 150 counts": the
+                                                        way under the switch is longer than that
+                                                        or the drive slips on the end stop. F2
+                                                        and F23 tell which. It homes and rises
+                                                        all the same. The motor must be off
+                                                        about two seconds after the switch
+                                                        closed, whatever happens: if not, switch
+                                                        it off
     F5    home, goto 1500, down; at about 800 pull      it slows down and goes on; ERROR "Lower
           the lower switch's plug                       switch stuck pressed" at about 0, not
                                                         on the end stop; hl #HLQDliftdown is 0
@@ -681,3 +684,21 @@ of the droid, nothing in its path, a hand on the power switch:
           plugs in, clear, up, down                     answers 0; then it homes, rises, lands
     F22   home, up, and at the top pull the lower       it comes down slowly to about 0, and
           switch's plug; clear, down                    ends in ERROR; 1.1.1 refused this
+    F23   home, down, wait 12 s; clear, down;           about half a second of push, no ERROR,
+          listen, and watch pos (hl #HLQ before and     pos the same or up to 150 lower; the
+          after)                                        answer stays 1. ERROR "No end stop below
+                                                        the pressed lower switch" with the lift
+                                                        on its end stop, and the motor heard
+                                                        turning for about a second: it slips
+    F24   home, up; hl #HLR; when it is back,           rst=3; it answers 0 with the switch open.
+          hl #HLI, hl #HLQDliftdown; then pull the      With the plug out still 0 (524e79c and
+          lower switch's plug and ask again; plug it    1.1.1 answer 1 here). Down brings it to
+          in; down, and ask                             its switch, and then it answers 1
+    F25   F24 with the plug pulled before hl #HLR;      0 after hl #HLR. After the power has been
+          then switch the power off and on instead,     off, and after the reset button (rst=1
+          with the lift still up and the plug out       too), it answers 1 until the first down:
+                                                        decided so
+    F26   only on a lift other than ours, or after a    homes, whatever its travel. After a
+          switch was moved: home; clear, home           switch was moved by 300 or more the first
+                                                        ends in "Homing travel <n> too short",
+                                                        the second homes

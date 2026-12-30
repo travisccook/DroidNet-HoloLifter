@@ -186,7 +186,7 @@ static void test_a_switch_that_stays_pressed_does_not_end_a_down() {
   console("up");
   TEST_ASSERT_TRUE(rests());
   assertError("Lower switch still pressed - check its plug");
-  TEST_ASSERT_LESS_THAN(300, height());
+  TEST_ASSERT_LESS_THAN(LOWER_SWITCH_RISE_COUNTS + 60, height());
   TEST_ASSERT_FALSE(saysDown());
   console("clear");
   console("down");
@@ -275,7 +275,7 @@ static void test_a_count_that_jumps_as_a_raise_begins_does_not_refuse_the_next_o
   TEST_ASSERT_TRUE(rests());
   run(300);
   console(wayOut);
-  world.miscount(357);
+  world.miscount(LOWER_SWITCH_RISE_COUNTS);
   TEST_ASSERT_TRUE(rests());
   assertError("Lower switch still pressed - check its plug");
   TEST_ASSERT_LESS_THAN(40, height());
@@ -500,6 +500,7 @@ static void test_not_homed_a_held_switch_is_no_landing() {
 static void test_not_homed_a_stuck_switch_is_never_called_down() {
   world.height = bootAt;
   world.lowerWire = World::Wire::OFF;
+  knownTravel(travel());   // homed on an earlier evening
   boot();
   console("down");
   restsSlowlyWithoutSayingDown();
@@ -518,6 +519,7 @@ static void test_a_stiff_lift_at_rest_is_not_on_the_bottom() {
   world.height = 600;
   world.lowerWire = World::Wire::OFF;
   world.startsAt = 25;   // of 127: more than the slowest speed gives, less than homing's
+  knownTravel(travel());   // homed on an earlier evening
   boot();
   console("down");
   TEST_ASSERT_TRUE(rests());

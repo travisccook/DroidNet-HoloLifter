@@ -24,6 +24,7 @@
 #include <Arduino.h>
 #include <Wire.h>
 #include <ESP32Encoder.h>
+#include <esp_attr.h>
 #include <esp_system.h>
 #include "config.h"
 #include "MotorControl.h"
@@ -42,6 +43,23 @@ LimitSwitch lowerLimit(LOWER_LIMIT_PIN, LIMIT_DEBOUNCE_MS);
 ESP32Encoder encoder;  // ESP32-optimized encoder library
 CommandParser cmdParser;
 MotionController motion(motor, encoder, upperLimit, lowerLimit);
+
+// What #HLQD would last have answered. RTC memory outlives every restart but a
+// power-up: on 2026-12-29 the lift's board restarted by itself with the lift at
+// the top, and with a lower switch whose wire is off it would have called
+// itself down. The second word is the first one inverted: anything else there
+// is no answer (1.1.2; that a supply dip leaves it alone is not tried)
+RTC_NOINIT_ATTR uint32_t lastAnswer[2];
+constexpr uint32_t ANSWER_UP = 0x4C465455, ANSWER_DOWN = 0x4C465444;
+
+static void rememberAnswer() {
+    lastAnswer[0] = lowerLimit.isTriggered() && !motion.lowerSwitchDoubtful() ? ANSWER_DOWN : ANSWER_UP;
+    lastAnswer[1] = ~lastAnswer[0];
+}
+
+static bool wasUp() {
+    return esp_reset_reason() != ESP_RST_POWERON && lastAnswer[0] == ANSWER_UP && lastAnswer[1] == ~ANSWER_UP;
+}
 
 // ===== Function Prototypes =====
 
@@ -107,6 +125,9 @@ void setup() {
     // Initialize motion controller
     Console.print(F("Initializing motion controller... "));
     motion.begin();
+    if (wasUp()) {
+        motion.startNotDown();
+    }
     if (!motorOk) {
         motion.motorFault();
     }
@@ -162,6 +183,7 @@ void loop() {
 
     // Execute motion controller state machine
     motion.update();
+    rememberAnswer();
 
     // Process commands
     if (cmdParser.available()) {

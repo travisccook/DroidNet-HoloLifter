@@ -32,6 +32,7 @@ int main() {
   runLowerSwitchTests();
   runByHandTests();
   runHardLiftTests();
+  runOtherLiftTests();
   runMeshTests();
   runUpdateTests();
   return UNITY_END();

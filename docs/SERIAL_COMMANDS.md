@@ -93,23 +93,25 @@ Motion (silent):
                     moment later. A WCB's retry of a #HLS already acted on
                     is ignored. An ERROR stays an ERROR after #HLS (only
                     #HLX clears it).
-    #HLH            run homing. A travel between the switches of less than
-                    2,700 counts ends in ERROR (1.1.1,
-                    error=Homing_travel_<n>_too_short_-_check_both_limit_switches):
+    #HLH            run homing. A travel between the switches that is a
+                    tenth or more shorter than the last one that was proven
+                    ends in ERROR
+                    (error=Homing_travel_<n>_too_short_-_check_both_limit_switches):
                     a switch read pressed part of the way, so its wire or
-                    plug is suspect. Before, 80 counts were enough, and such
-                    a press on the way down became the zero. The number is
-                    HOMING_TRAVEL_MIN_COUNTS in include/motion_config.h, set
-                    for a lift that measures 2,876 to 2,990: a lift with
-                    another travel needs its own. After this ERROR, with the
+                    plug is suspect. Only once: if the lift itself has
+                    changed, #HLX and #HLH home it, and the new travel is
+                    kept. A lift that has proven none yet is refused only
+                    under 500 counts (HOMING_TRAVEL_MIN_COUNTS). (1.1.1
+                    refused every travel under 2,700, so every shorter lift;
+                    before, 80 were enough.) After this ERROR, with the
                     wire mended, #HLX and #HLD lower the lift; what #HLQD
                     answers then: "Is the lift down", below. Since 1.1.2
                     homing goes on down past such a press, slowly: if the
                     switch opens again, homing ends as always, and if not, it
                     ends in ERROR at the bottom instead of half way up. The
                     first homing of a lift feels for the bottom as well, and
-                    so does one whose travel comes out more than 40 shorter
-                    than the last one that was proven ("Is the lift down")
+                    so does one whose travel comes out more than 40 off the
+                    last one that was proven ("Is the lift down")
     #HLG<pos>       go to absolute position (encoder counts, may be negative);
                     if not homed yet, runs homing first and then goes to
                     <pos>, checked against the soft limits homing just set
@@ -141,7 +143,7 @@ Motion (silent):
                     movement for 0.5 s, however often the line is repeated
                     meanwhile: 1.1.1) or runs longer than 30 s. "Motor
                     driver not found" cannot be cleared: fix the wiring and
-                    restart. A move that has risen 200 counts with the lower
+                    restart. A move that has risen 400 counts with the lower
                     switch still reading pressed ends in ERROR too (1.1.1,
                     error=Lower_switch_still_pressed_-_check_its_plug), and
                     so does every rise after #HLX until the switch reads open
@@ -309,9 +311,9 @@ the switch, homed or not. It answers 0
 
 - where the lift stands more than 200 counts above the lowest place it has
   been, by what it has counted since it was switched on;
-- where it has come down less than 2,500 counts from the top that its last
-  homing found: the bottom is at least 2,700 (HOMING_TRAVEL_MIN_COUNTS) below
-  the upper switch, however high the lift was when it was switched on.
+- where it has not come down from the top that its last homing found by the
+  travel that is known, less 200 counts, however high the lift was when it was
+  switched on. (With none known yet: by 300.)
 
 and, since 1.1.2, where the switch closed with the lift at rest, or a down has
 met it pressed and has not yet found out what that means, or found it stuck;
@@ -335,7 +337,11 @@ could close onto the holofan:
   been up to its upper switch in a homing since, does not know how high it is.
   With the wire off it answers 1.
   Only until the first #HLD since 1.1.2: that finds the switch stuck, brings
-  the lift down and leaves the answer at 0.
+  the lift down and leaves the answer at 0. And since 1.1.2 only when it was
+  switched on: after a restart (a crash, the watchdog, #HLR, an update, a dip of
+  the supply) the lift still knows that it was not down, and answers 0 until a
+  #HLD has felt the bottom. NOT TRIED ON A LIFT; a dip may be deep enough to
+  take that memory with it, and then it is a power-up.
 - A homed lift whose count is too low by just as much as something holds the
   switch above the bottom lands there. #HLX, #HLD makes sure since 1.1.2: the
   lift feels for the bottom then (it may take two of them). Homing no longer
@@ -373,6 +379,10 @@ once it has stood still at that), and the first of these ends it:
                          off, a lift jammed under a held switch would look the
                          same: it is no longer homed, #HLQD answers 0 and the
                          console says so; #HLH (or any raise) settles it
+                         A lift that is not homed, or that meets the switch
+                         where its count has it, gets 300
+                         (LOWER_SWITCH_DEEP_COUNTS): nothing speaks against the
+                         press there, and another lift may have more way
     it gets further      the switch is stuck ("Lower switch stays pressed ...").
     down than that       Homed, the lift goes on to home by its count, without
                          a push onto its end stop, and ends in ERROR
@@ -392,6 +402,29 @@ drives the lift down. Who gets one:
     #HLH                 the first homing of a lift, and one that measures more
                          than 40 less than the last proven travel. That is kept
                          over a power cut, so an ordinary homing never pushes
+
+It never goes on for long either. A drive that slips on its end stop turns on,
+and the encoder counts on, so the lift would never seem to stand still. Such a
+way down ends in ERROR
+
+    error=No_end_stop_below_the_pressed_lower_switch_-_check_plug,_drive
+
+- not homed, after the known travel and 300 counts more. Once: the travel is not
+  relied on again until a homing has felt the bottom;
+- not homed, with no travel known yet, 300 counts below the lowest place that it
+  has been: about a second. A lift that was switched on high up with its lower
+  switch stuck, before it has ever homed, comes down in steps of 300, each with
+  its #HLX and #HLD, 10 s apart;
+- homed, 300 counts below where its count has the switch.
+
+If the lift stands on its bottom then, its drive slips there, or its end stop is
+further under the switch than that. It is not called down.
+
+Homing never ends in that ERROR on a lift with no proven travel. Where the end
+stop doesn't come within 150 counts of the switch it goes by the switch alone,
+as before 1.1.2, and the console says so. The lift rises as always then; but
+each #HLD goes on to the end stop, and only that makes it answer 1. A travel is
+kept only with the end stop within the 150.
 
 And never again and again: a #HLD repeated on a bottom that was found so ends
 at once, for 10 s even after a #HLX, and #HLQD keeps its answer. Whatever is

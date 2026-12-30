@@ -379,6 +379,7 @@ static void worksAgainOnceMended() {
 // go on. Nor does the lift call itself down, however often somebody clears the error and sends it down.
 static void test_homing_refuses_a_bottom_part_way_up() {
   world.height = switchedOnAt;
+  knownTravel(travel());   // homed on an earlier evening
   boot();
   console("home");
   TEST_ASSERT_TRUE(until([] { return drive() < 0 && height() < wireOffAt; }, 20000));
@@ -419,6 +420,7 @@ static void lowerInVain() {
 // has homed. The raise that homes it must work at once: the show clears an error only when it lowers.
 static uint32_t upperOffMs = 0;
 static void test_after_a_false_top_a_raise_homes_it_again() {
+  knownTravel(travel());   // homed on an earlier evening
   boot();
   console("home");
   TEST_ASSERT_TRUE(until([] { return height() > 1500; }, 20000));
@@ -443,6 +445,7 @@ static void test_after_a_false_top_a_raise_homes_it_again() {
 static void test_a_loose_wire_near_where_it_was_switched_on_is_no_bottom() {
   world.height = 1500;
   world.lowerWire = World::Wire::OFF;
+  knownTravel(travel());   // homed on an earlier evening
   boot();
   console("home");
   TEST_ASSERT_TRUE(until([] { return height() > 1600; }, 20000));
@@ -458,7 +461,8 @@ static void test_a_loose_wire_near_where_it_was_switched_on_is_no_bottom() {
 // A travel a little under the least that homing accepts: homing refuses it, but the lift is down on
 // its switch and says so, or the panel above it could not close.
 static void test_a_travel_just_too_short_still_lands() {
-  world.travel = 2650;
+  world.travel = 1300;
+  knownTravel(1500);
   boot();
   console("home");
   TEST_ASSERT_TRUE(until(atRest, 30000));
@@ -477,6 +481,7 @@ static void test_a_travel_just_too_short_still_lands() {
 static bool homedFirst = false;
 static void test_a_wire_that_comes_off_on_the_way_up_is_no_landing() {
   world.height = switchedOnAt;
+  knownTravel(travel());   // homed on an earlier evening
   boot();
   console("down");   // switched on raised, it learns here where its lowest place is
   TEST_ASSERT_TRUE(until(atRest, 15000));
@@ -506,6 +511,7 @@ static void test_a_wire_that_comes_off_on_the_way_up_is_no_landing() {
 // knows about how high it stands, wherever it was switched on
 static void test_a_homing_stopped_on_its_way_down_is_no_landing() {
   world.height = switchedOnAt;
+  knownTravel(travel());   // homed on an earlier evening
   boot();
   console("home");
   TEST_ASSERT_TRUE(until([] { return drive() < 0 && height() < wireOffAt; }, 20000));
@@ -550,6 +556,7 @@ static void test_trips_onto_the_switch_do_not_add_up_to_a_height() {
 // The wire comes off on the way down. The lift goes on slowly and doesn't call itself down. Was it only
 // loose, it lands as always; is it still off at the bottom, the lift says what is wrong.
 static void test_a_lower_wire_that_comes_off_on_the_way_down() {
+  knownTravel(travel());   // homed on an earlier evening
   boot();
   for (bool homed : {false, true}) {
     for (bool stillOff : {false, true}) {
@@ -625,6 +632,7 @@ static void test_on_ordinary_evenings_the_answer_is_the_switch() {
 }
 
 static void test_homing_refuses_a_top_part_way_up() {
+  knownTravel(travel());   // homed on an earlier evening
   boot();
   console("home");
   TEST_ASSERT_TRUE(until([] { return world.height > 2400; }, 20000));
@@ -659,7 +667,7 @@ static void test_an_unplugged_lower_switch_stops_the_first_rise() {
   assertError("Lower switch still pressed - check its plug");
   run(500);
   TEST_ASSERT_GREATER_THAN(150, height());
-  TEST_ASSERT_LESS_THAN(260, highest());
+  TEST_ASSERT_LESS_THAN(LOWER_SWITCH_RISE_COUNTS + 60, highest());
   // Cleared, it neither rises further nor calls itself down
   world.watch();
   for (const char* move : {"up", "home", "goto 1500"}) {
@@ -691,7 +699,7 @@ static void test_a_lower_switch_that_comes_unplugged_at_the_bottom_stops_the_nex
     TEST_ASSERT_TRUE(until(atRest, 15000));
     assertError("Lower switch still pressed");
     run(300);
-    TEST_ASSERT_LESS_THAN(300, highest());
+    TEST_ASSERT_LESS_THAN(LOWER_SWITCH_RISE_COUNTS + 60, highest());
     console("clear");
   }
 }

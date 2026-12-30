@@ -67,6 +67,7 @@ struct World {
   int    startsAt = 0;     // friction: a drive below this does not start it from rest ...
   int    stopsAt = 0;      // ... and one below this lets it come to a stop
   double springBack = 0;   // pushed against something, the gears wind up by so many counts, and let go with the motor
+  bool   slips = false;    // on its lower end stop the drive slips: the motor turns on, and the encoder counts
   double pushedDownMs = 0; // how long the motor has driven it down against its end stop or a jam
   double lowest = 0, highest = 0;   // since the last watch()
   void watch() { lowest = highest = height; }
@@ -157,7 +158,8 @@ struct World {
     if (abs(d) < (fabs(speed) < 5 ? startsAt : stopsAt)) want = 0;
     if (want == 0 && fabs(speed) < 5) speed = 0;
     speed = jammed ? 0 : speed + (want - speed) * 0.05;   // follows the drive in about 20 ms
-    double to = fmin(fmax(height + speed / 1000, -endBelow), travel + endAbove);
+    double free = height + speed / 1000, to = fmin(fmax(free, -endBelow), travel + endAbove);
+    if (slips && free < to) counted += free - to;
     counted += (to - height) * (to > height ? countsUp : 1.0);
     height = to;
     bool against = jammed || (d < 0 && height <= -endBelow) || (d > 0 && height >= travel + endAbove);

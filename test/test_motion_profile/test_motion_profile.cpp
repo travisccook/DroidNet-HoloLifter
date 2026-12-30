@@ -252,13 +252,17 @@ void test_backoff_start_kept_until_switch_releases() {
 
 void test_homing_travel_must_be_nearly_the_whole_lift() {
   // a lower wire that opens part-way up makes stage 1 "find" the lower switch there
-  TEST_ASSERT_FALSE(travelPlausible(0));
-  TEST_ASSERT_FALSE(travelPlausible(1500));
-  TEST_ASSERT_FALSE(travelPlausible(HOMING_TRAVEL_MIN_COUNTS - 1));
-  TEST_ASSERT_TRUE(travelPlausible(HOMING_TRAVEL_MIN_COUNTS));
+  TEST_ASSERT_FALSE(travelPlausible(0, 2990));
+  TEST_ASSERT_FALSE(travelPlausible(1500, 2990));
+  TEST_ASSERT_FALSE(travelPlausible(2690, 2990));
   // good homings on the lift: 2,990 at first, 2,936 and about 2,876 later
-  TEST_ASSERT_TRUE(travelPlausible(2876));
-  TEST_ASSERT_TRUE(travelPlausible(2990));
+  TEST_ASSERT_TRUE(travelPlausible(2876, 2990));
+  TEST_ASSERT_TRUE(travelPlausible(2990, 2876));
+  // none known: another lift may be shorter (1.1.1 refused any under 2,700)
+  TEST_ASSERT_TRUE(travelPlausible(1000, 0));
+  TEST_ASSERT_TRUE(travelPlausible(HOMING_TRAVEL_MIN_COUNTS, 0));
+  TEST_ASSERT_FALSE(travelPlausible(HOMING_TRAVEL_MIN_COUNTS - 1, 0));
+  TEST_ASSERT_FALSE(travelPlausible(0, 0));
   // the soft limits need room for both margins inside any travel accepted
   TEST_ASSERT_TRUE(HOMING_TRAVEL_MIN_COUNTS >= 2 * SOFT_LIMIT_MARGIN_MIN);
 }

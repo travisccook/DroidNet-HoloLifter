@@ -109,19 +109,31 @@ Red and black are motor power, not encoder power. Wrong wiring destroys parts.
   panel closes over the lift on that answer.
 - The count and the lower switch can each be wrong, so neither ends a down on
   its own where they disagree (1.1.2, `feelForBottom()`; not tried on a lift):
-  the lift goes on down slowly. It stops within `LOWER_SWITCH_FEEL_COUNTS`: it
+  the lift goes on down slowly. It stops within `LOWER_SWITCH_FEEL_COUNTS`
+  (`LOWER_SWITCH_DEEP_COUNTS` where nothing speaks against the press): it
   is on the bottom, and the count is corrected, or homing dropped if it was
   over 200 off. It gets further: the switch is stuck, a homed lift stops at
-  home by its count, and the move ends in ERROR. "It doesn't move" proves the
-  bottom only at a speed that is known to move the lift: 250 ms at
-  `LOWER_SWITCH_FEEL_SPEED`, then 250 ms at homing's own. Keep the push small:
+  home by its count, and the move ends in ERROR. A drive that slips on its end
+  stop never stops counting, so every such way down has an end by its count
+  (`wentTooFar()`): the known travel and 300 more, or 300 below its lowest
+  place where no travel is proven, then ERROR "No end stop below ..." and
+  `PUSH_REST_MS` of rest. "It doesn't move" proves the bottom only at a speed
+  that is known to move the lift: 250 ms at `LOWER_SWITCH_FEEL_SPEED`, then
+  250 ms at homing's own. Keep the push small:
   never again at a repeated `#HLD`, and whatever is sent and whatever the
   switch does, `pushedEnough()` allows no new one for `PUSH_REST_MS` after
   `PUSH_MAX_MS` in all, until the lift has moved.
-- Homing takes a lower switch for the bottom only with a travel that is not
-  shorter than the last proven one (`provenTravel`, kept in the flash). The
-  first travel of all, and a shorter one, are felt out; and homing is not done
-  before that switch has opened again on the way up (1.1.2).
+- Homing takes a lower switch for the bottom only with the travel that it has
+  proven before (`provenTravel`, kept in the flash). The first travel of all,
+  and another one, are felt out; and homing is not done before that switch has
+  opened again on the way up (1.1.2). Never refuse a lift for good: a travel a
+  tenth shorter than the proven one is refused once, and one without its end
+  stop within `LOWER_SWITCH_FEEL_COUNTS` homes unproven (`homedSure`): it
+  rises, but each of its landings has to find the end stop.
+- `#HLQD` after a restart: the last answer outlives it in the RTC memory
+  (`lastAnswer`, src/main.cpp), so a lift that was up stays "not down" until a
+  `#HLD` has felt the bottom. A power-up keeps nothing: 1 until the first
+  `#HLD` (decided; 1.1.2; not tried on a lift).
 - With both switches pressed only `#HLD` runs, slowly, and it ends in ERROR
   (1.1.2). Never refuse it: it is the one way down that needs neither switch.
 - Nothing counts reliably while a hand moves the platform: the drive slips
@@ -135,10 +147,10 @@ Red and black are motor power, not encoder power. Wrong wiring destroys parts.
   (3.5.0) takes a line with anything more on it for no answer at all. New
   facts go in a line of their own (`#HL:BOOT`, 1.1.2).
 - A loose limit-switch wire must never raise the lift out of reach (1.1.1):
-  homing refuses a travel under `HOMING_TRAVEL_MIN_COUNTS`
-  (include/motion_config.h), and a rise whose lower switch never lets go stops
-  after about 200 counts. Only rises are refused then: `#HLD` must always be
-  able to bring the lift down (1.1.2).
+  homing compares its travel (above; under `HOMING_TRAVEL_MIN_COUNTS` it
+  refuses any), and a rise whose lower switch never lets go stops after about
+  400 counts (`LOWER_SWITCH_RISE_COUNTS`). Only rises are refused then: `#HLD`
+  must always be able to bring the lift down (1.1.2).
 - The motor driver stops the motor by itself after half a second without a
   word from the ESP32. A move that it stopped ends in ERROR; it never goes on
   by itself (1.1.1).

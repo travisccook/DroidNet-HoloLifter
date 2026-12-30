@@ -20,6 +20,7 @@ static inline void failsafeHolofanOff() {
 // Errors that more than one place ends in
 static const char* const BOTH_PRESSED = "Both limit switches triggered - check switch wiring/GND";
 static const char* const STALLED_AND_STUCK = "Motor stalled and lower switch stuck pressed - check its plug";
+static const char* const NO_END_STOP = "No end stop below the pressed lower switch - check plug, drive";
 
 /**
  * Constructor
@@ -41,14 +42,19 @@ MotionController::MotionController(MotorControl& motor, Encoder& encoder,
       switchSeenOpen(false), riseSinceRef(0), riseTrackPos(0), risePressed(0),
       aboveLowest(0), aboveByTop(0),
       motorMissing(false), lowerSwitchFault(false),
-      press(Press::PLAIN), pressFrom(0), pressEdge(false), pressRefuted(false), felt(false), feltAt(0),
+      press(Press::PLAIN), pressFrom(0), downFrom(0), pressEdge(false), pressRefuted(false), felt(false), feltAt(0),
       feltMs(0), landed(true), recheck(false), lowerWasOpen(false), creep(false), stiff(false), trying(false),
-      provenTravel(0), pushMoved(0), pushMs(0), pushedAt(0), pushPassMs(0),
+      noEnd(false), noEndMs(0), provenTravel(0), travelDoubted(false), homedSure(false), zeroAtRelease(false),
+      pushMoved(0), pushMs(0), pushedAt(0), pushPassMs(0),
       restStopMs(0), restPos(0), restSince(0), restSettledPos(0), restSettled(false), restMoved(false),
       movedBy(0), lostWhy("boot"), restUpper(false), restLower(false),
       lastPositionTime(0), lastPosition(0) {
 
     errorMessage[0] = '\0';  // Initialize empty error message
+}
+
+void MotionController::startNotDown() {
+    landed = false;
 }
 
 /**
@@ -85,7 +91,7 @@ void MotionController::update() {
     // pressed, and then no move is safe. The same check refuses the next rise
     // until the switch reads open or the lift has gone down again; a down it
     // lets through, or the lift would stand here for good (1.1.1 did)
-    if (headingUp() && risePressed > LOWER_SWITCH_RELEASE_COUNTS) {
+    if (headingUp() && risePressed > LOWER_SWITCH_RISE_COUNTS) {
         if (press == Press::PLAIN) {  // no sign of being down until a down has felt the bottom
             doubtPress(false);
         }
@@ -396,7 +402,7 @@ void MotionController::trackRise() {
     bool pressed = lowerLimit.isTriggered();
     if (!pressed) {
         press = Press::PLAIN;  // whatever was held against that press, it is over
-        pressRefuted = felt = landed = recheck = false;
+        pressRefuted = felt = landed = recheck = noEnd = false;
         risePressed = 0;
     } else {
         // Only what a move does: a count that jumps at rest is no rise, and
@@ -404,7 +410,10 @@ void MotionController::trackRise() {
         if (isMoving()) {
             risePressed = max((int32_t)0, risePressed + (pos - riseTrackPos));
         }
-        if (lowerWasOpen && homed && pos <= HOME_OFFSET_COUNTS + LOWER_SWITCH_REZERO_ABOVE_COUNTS) {
+        if (headingUp()) {
+            felt = false;
+        }
+        if (lowerWasOpen && homed && homedSure && pos <= HOME_OFFSET_COUNTS + LOWER_SWITCH_REZERO_ABOVE_COUNTS) {
             // Closed where the count has the switch. Anywhere else it may be a
             // cable or the wire: in doubt until a down has felt the bottom
             landed = true;
@@ -433,9 +442,12 @@ void MotionController::trackPush(int32_t moved) {
     uint32_t now = millis();
     uint32_t passMs = now - pushPassMs;
     pushPassMs = now;
+    // It moves, so nothing holds it: further down than before, or raised. Not
+    // just a little up: the gears let go after each push, and the next one
+    // winds them up again
     pushMoved += moved;
-    if (pushMoved < -POSITION_DEADBAND || pushMoved > REST_MOVED_COUNTS) {
-        pushMoved = 0;  // it moves, so nothing holds it; less than that is the gears winding up and letting go
+    if (pushMoved < -POSITION_DEADBAND || pushMoved > (headingUp() || restMoved ? REST_MOVED_COUNTS : SPRING_BACK_COUNTS)) {
+        pushMoved = 0;
         pushMs = 0;
     }
     if (isMoving() && currentSpeed > 0 && lastDriveDir < 0) {
@@ -450,8 +462,13 @@ bool MotionController::pushedEnough() {
     // Only a start is refused: a push under way ends by itself, as a stall. And
     // no switch, count, #HLX or #HLS starts this again: up to here 1.1.2 let a
     // switch that flickered, or #HLX and #HLD in turn, push for most of the time
-    if (currentSpeed > 0 || pushMs < PUSH_MAX_MS) {
+    bool slipped = noEnd && millis() - noEndMs <= PUSH_REST_MS;
+    if (currentSpeed > 0 || (pushMs < PUSH_MAX_MS && !slipped)) {
         return false;
+    }
+    if (slipped) {
+        lowerSwitchErrorState(NO_END_STOP);
+        return true;
     }
     Console.printf("Down: it has just been pushed for %lu ms without moving. Not again for %lu s, unless it goes up\n",
                    (unsigned long)pushMs, (unsigned long)(PUSH_REST_MS / 1000));
@@ -557,16 +574,16 @@ void MotionController::beginMove() {
 
 void MotionController::doubtPress(bool edge) {
     press = Press::FEELING;
-    pressFrom = ENCODER_READ(encoder);
+    pressFrom = downFrom = ENCODER_READ(encoder);
     pressEdge = edge;
 }
 
 uint8_t MotionController::feelForBottom() {
     int32_t pos = ENCODER_READ(encoder);
 
-    if (felt && abs(pos - feltAt) <= REST_MOVED_COUNTS) {
-        // Felt out here already, and nothing has changed (the gears spring back
-        // a little): a show that repeats its #HLD twice a second must not push
+    if (felt && pos - feltAt <= SPRING_BACK_COUNTS && feltAt - pos <= REST_MOVED_COUNTS) {
+        // Felt out here already, and nothing has changed (the gears spring
+        // back): a show that repeats its #HLD twice a second must not push
         // the lift onto its end stop each time
         endDown();
         return 0;
@@ -574,7 +591,7 @@ uint8_t MotionController::feelForBottom() {
     felt = false;
 
     if (press == Press::PLAIN) {
-        if (homed && !recheck && pos <= HOME_OFFSET_COUNTS + LOWER_SWITCH_REZERO_ABOVE_COUNTS) {
+        if (homed && homedSure && !recheck && pos <= HOME_OFFSET_COUNTS + LOWER_SWITCH_REZERO_ABOVE_COUNTS) {
             // Pressed where the count has the switch: down, as always
             motor.stop();  // Stop motor (298:1 gearing provides natural holding resistance)
             currentSpeed = 0;
@@ -586,18 +603,34 @@ uint8_t MotionController::feelForBottom() {
     }
     creep = true;
 
+    if (pos > pressFrom) {  // raised since, under the same press
+        pressFrom = pos;
+        pressEdge = false;
+    }
+    // The way back down to the lowest place it has been is there, whatever the
+    // switch reads (REST_MOVED_COUNTS: more than an encoder's flicker above it).
+    // Homed, only what it rose under this press: its count is one more limit
+    if (pos > downFrom || (homed ? risePressed : aboveLowest) > REST_MOVED_COUNTS) {
+        downFrom = pos;
+    }
+    bool whereCounted = homed && pressFrom <= HOME_OFFSET_COUNTS + LOWER_SWITCH_REZERO_ABOVE_COUNTS;
     if (press == Press::FEELING) {
-        if (pos > pressFrom) {  // raised since, under the same press
-            pressFrom = pos;
-            pressEdge = false;
-        }
-        if (pressFrom - pos > LOWER_SWITCH_FEEL_COUNTS) {
+        // Less where the count, or the travel that homing knows, speaks against the bottom
+        bool against = homed ? !whereCounted : state == HOMING && knownTravel() > 0;
+        if (pressFrom - pos > (against ? LOWER_SWITCH_FEEL_COUNTS : LOWER_SWITCH_DEEP_COUNTS)) {
             press = Press::STUCK;
             Console.printf("Lower switch stays pressed %ld counts further down than %ld: not the bottom, going on slowly - check its plug\n",
                            (long)(pressFrom - pos), (long)pressFrom);
         }
     }
 
+    if (press == Press::STUCK && (whereCounted || (!(homed && homedSure) && wentTooFar(pos)))) {
+        // It must have come to its end stop by now. Its drive may be slipping
+        // there, which looks like a lift on its way down for ever (30 s of it,
+        // before this)
+        noEndStop();
+        return 0;
+    }
     if (press == Press::STUCK && homed && pos <= HOME_OFFSET_COUNTS) {
         // Down by its count, which is all there is to go by. No push onto the
         // end stop to make sure of it; and as a count can be wrong, the lift
@@ -625,6 +658,47 @@ uint8_t MotionController::feelForBottom() {
     return strong || stiff || trying ? MOTOR_HOMING_DOWN_SPEED : LOWER_SWITCH_FEEL_SPEED;
 }
 
+int32_t MotionController::knownTravel() const {
+    return travelDoubted ? 0 : provenTravel;
+}
+
+// Not homed, or not surely, how far down can it be from downFrom? No lift comes
+// down further than by its travel. One that has proven that has stood on its end
+// stop, so its drive doesn't slip there, or didn't. Any other gets only as far
+// as there may be room under a switch, each time somebody clears it, and a rest
+// in between
+bool MotionController::wentTooFar(int32_t pos) const {
+    if (state == HOMING && knownTravel() > 0) {
+        return homingUpperLimitPos - pos > knownTravel() + LOWER_SWITCH_DEEP_COUNTS;
+    }
+    return downFrom - pos > (state == HOMING ? 0 : knownTravel()) + LOWER_SWITCH_DEEP_COUNTS;
+}
+
+// Homing, with nothing to compare its travel with, and still close under the
+// press: go by the switch, as before 1.1.2, or such a lift could never be
+// raised. But no landing on that zero is believed without its end stop (homedSure)
+bool MotionController::homedBySwitch() {
+    if (state != HOMING || knownTravel() > 0 || pressFrom - ENCODER_READ(encoder) > 2 * LOWER_SWITCH_DEEP_COUNTS ||
+        !motionprofile::travelPlausible(abs(homingUpperLimitPos - pressFrom), 0)) {
+        return false;
+    }
+    press = Press::PLAIN;
+    risePressed = 0;
+    homingFoundBottom(pressFrom, false);
+    return true;
+}
+
+void MotionController::noEndStop() {
+    downFrom = ENCODER_READ(encoder);  // the next time from here
+    if (homedBySwitch()) {
+        return;
+    }
+    noEnd = true;
+    noEndMs = millis();
+    travelDoubted = true;  // no longer something to go by, until a homing has felt the bottom again
+    lowerSwitchErrorState(NO_END_STOP);
+}
+
 void MotionController::feltTheBottom() {
     int32_t pos = ENCODER_READ(encoder);
     motor.stop();
@@ -632,9 +706,15 @@ void MotionController::feltTheBottom() {
     risePressed = 0;  // it stands on something: what it rose before, or seemed to, is over
 
     if (press == Press::STUCK) {
+        if (homedBySwitch()) {
+            return;
+        }
         // On the bottom, or jammed half way: nothing here can tell. It stays
         // STUCK until the switch reads open, so no later down can take it for
         // the bottom either. A homed count is wrong then: #HLX drops homing
+        // So close under the press it may be a deep lift whose travel has changed
+        travelDoubted = travelDoubted || (state == HOMING && pressFrom - pos <= LOWER_SWITCH_DEEP_COUNTS);
+        downFrom = pos;
         lowerSwitchErrorState(STALLED_AND_STUCK);
         return;
     }
@@ -651,15 +731,21 @@ void MotionController::feltTheBottom() {
     landed = true;  // unless pressRefuted
     recheck = false;
 
-    if (state == HOMING && motionprofile::travelPlausible(abs(homingUpperLimitPos - pressFrom))) {
-        homingFoundBottom(pressFrom, true);
+    int32_t travel = abs(homingUpperLimitPos - pressFrom);
+    if (state == HOMING && motionprofile::travelPlausible(travel, knownTravel())) {
+        bool sure = pressFrom - pos <= LOWER_SWITCH_FEEL_COUNTS;
+        if (sure) {
+            proveTravel(travel);
+        }
+        homingFoundBottom(pressFrom, sure);
         return;
     }
     pressRefuted = far;
     if (state == HOMING) {
+        Console.printf("Homing: the travel was %ld before. If the lift has changed, clear this and home it again\n", (long)knownTravel());
+        travelDoubted = true;  // refused once, not for good
         char msg[64];
-        snprintf(msg, sizeof(msg), "Homing travel %ld too short - check both limit switches",
-                 (long)abs(homingUpperLimitPos - pressFrom));
+        snprintf(msg, sizeof(msg), "Homing travel %ld too short - check both limit switches", (long)travel);
         enterErrorState(msg);
         return;
     }
@@ -842,7 +928,7 @@ void MotionController::loadConfig() {
 
     ProvenTravel stored;
     EEPROM.get(EEPROM_TRAVEL_ADDR, stored);
-    provenTravel = stored.magicByte == EEPROM_TRAVEL_MAGIC && motionprofile::travelPlausible(stored.travel)
+    provenTravel = stored.magicByte == EEPROM_TRAVEL_MAGIC && motionprofile::travelPlausible(stored.travel, 0)
                        ? stored.travel : 0;
 
     // Check magic byte
@@ -870,11 +956,12 @@ void MotionController::loadConfig() {
     }
 }
 
-void MotionController::proveTravel(int32_t travel, bool feltOut) {
-    // Not proven, a shorter one stays out, or a cable could shorten it a little
-    // every time. A longer one needs no proof: the lift has come that far down.
-    // Written to the flash only when it changes, with the motor off
-    if (feltOut ? abs(travel - provenTravel) <= POSITION_DEADBAND : travel <= provenTravel + POSITION_DEADBAND) {
+void MotionController::proveTravel(int32_t travel) {
+    // Only one that was felt out: a cable that holds the switch could shorten it
+    // a little at every homing. Written to the flash only when it changes, with
+    // the motor off
+    travelDoubted = false;
+    if (abs(travel - provenTravel) <= POSITION_DEADBAND) {
         return;
     }
     provenTravel = travel;
@@ -943,7 +1030,7 @@ void MotionController::watchCountAtRest(int32_t pos) {
     bool onSwitch = lowerLimit.isTriggered() && landed && press == Press::PLAIN;
     if (!restMoved) {
         // Pushed down on its switch, it is still down, as far as there is room under a switch
-        if (abs(moved) <= REST_MOVED_COUNTS || (onSwitch && moved < 0 && moved >= -LOWER_SWITCH_FEEL_COUNTS)) {
+        if (abs(moved) <= REST_MOVED_COUNTS || (onSwitch && moved < 0 && moved >= -LOWER_SWITCH_DEEP_COUNTS)) {
             return;
         }
         restMoved = true;
@@ -1032,7 +1119,7 @@ void MotionController::handleHoming() {
             upperLimitCalibrated = true;
             // However high the lift was switched on: from here it is at least
             // this far down to the lower switch
-            aboveByTop = HOMING_TRAVEL_MIN_COUNTS;
+            aboveByTop = knownTravel() > 0 ? knownTravel() : HOMING_TRAVEL_MIN_COUNTS;
 
             DEBUG_PRINTLN(F("=== HOMING Stage 0 Complete ==="));
             DEBUG_PRINT(F("  Encoder at upper limit: "));
@@ -1067,20 +1154,20 @@ void MotionController::handleHoming() {
         // counts unless nearly the whole travel lies between them, where the
         // switch closes. Short of that the lift goes on down (1.1.2), past a
         // press that ends again, or to where it can't go on. Nor does a travel
-        // shorter than the last one that was proven: a cable that held the
-        // switch from 250 to 100 above the bottom left enough of it, and every
-        // #HLD after that homing ended there, "down". That one, and the first
+        // unlike the last one that was proven: a cable that held the switch
+        // from 250 to 100 above the bottom left enough of it, and every #HLD
+        // after that homing ended there, "down". That one, and the first
         // travel of all, are felt out: onto the end stop, gently
         if (lowerLimit.isTriggered() &&
-            (press != Press::PLAIN || !motionprofile::travelPlausible(travelDistance) || provenTravel == 0 ||
-             travelDistance < provenTravel - LOWER_SWITCH_REZERO_ABOVE_COUNTS)) {
+            (press != Press::PLAIN || knownTravel() == 0 ||
+             abs(travelDistance - knownTravel()) > LOWER_SWITCH_REZERO_ABOVE_COUNTS)) {
             uint8_t slow = feelForBottom();
             if (slow > 0) {
                 setMotorSpeed(-slow);
             }
             return;
         } else if (lowerLimit.isTriggered()) {
-            homingFoundBottom(lowerLimitEncoderPos, false);
+            homingFoundBottom(lowerLimitEncoderPos, true);
             return;
         }
 
@@ -1092,6 +1179,18 @@ void MotionController::handleHoming() {
     // === Stage 2: Move to Display Position (lower soft limit = margin above bottom) ===
     if (homingStage == 2) {
         int32_t currentPosition = ENCODER_READ(encoder);
+
+        // No end stop felt: the drive may have slipped there, and then the
+        // count is off by that much. The switch lets go where it closed
+        if (zeroAtRelease && !lowerLimit.isTriggered()) {
+            zeroAtRelease = false;
+            if (abs(currentPosition - HOME_OFFSET_COUNTS) > LOWER_SWITCH_REZERO_ABOVE_COUNTS) {
+                currentPosition = lastPosition = HOME_OFFSET_COUNTS;
+                lastPositionTime = millis();
+                ENCODER_WRITE(encoder, HOME_OFFSET_COUNTS);
+                positionReferenced();
+            }
+        }
 
         // Check if we've reached the target position. A lower switch that still
         // reads pressed there was not the bottom's: the lift goes on up until it
@@ -1134,7 +1233,7 @@ void MotionController::handleHoming() {
     }
 }
 
-void MotionController::homingFoundBottom(int32_t pressedAt, bool feltOut) {
+void MotionController::homingFoundBottom(int32_t pressedAt, bool sure) {
     int32_t pos = ENCODER_READ(encoder);
     int32_t travelDistance = abs(homingUpperLimitPos - pressedAt);
     motor.stop();  // Stop motor (298:1 gearing provides natural holding resistance)
@@ -1170,6 +1269,8 @@ void MotionController::homingFoundBottom(int32_t pressedAt, bool feltOut) {
     softLimitUpper = HOME_OFFSET_COUNTS + travelDistance - softLimitMargin;
     lowerLimitCalibrated = true;
     homed = true;  // Fully homed!
+    homedSure = sure;
+    zeroAtRelease = !sure;
     movedBy = 0;
 
     DEBUG_PRINT(F("  HOME_OFFSET_COUNTS: "));
@@ -1187,7 +1288,10 @@ void MotionController::homingFoundBottom(int32_t pressedAt, bool feltOut) {
     DEBUG_PRINT(F("  homed: "));
     DEBUG_PRINTLN(homed ? F("true") : F("false"));
 
-    proveTravel(travelDistance, feltOut);
+    if (!sure) {
+        Console.printf("Homed, but its end stop was not within %d counts of its lower switch: the lift is only down once it stands on it\n",
+                       LOWER_SWITCH_FEEL_COUNTS);
+    }
 
     // Small delay to ensure motor fully stops before reversing direction
     delay(100);

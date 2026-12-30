@@ -87,9 +87,13 @@ the switch opens. It corrects a count that was wrong, and says so when it is the
 switch (docs/SERIAL_COMMANDS.md, "When the lower switch and the count
 disagree"). With both switches reading pressed, #HLD now brings the lift down
 too. Homing makes sure of the bottom the first time, and whenever its travel
-comes out shorter than before: a short push onto the end stop. A lift moved by hand is no longer taken for homed: its drive slips
-then, and the count is worth nothing. The next raise homes it, the next #HLD
-finds its switch slowly. It also says why it last restarted (#HL:BOOT).
+comes out unlike the one before: a short push onto the end stop. It homes a lift
+of any travel, where 1.1.1 refused every one shorter than ours, and a drive that
+slips on its end stop is switched off after about a second. A lift moved by hand
+is no longer taken for homed: its drive slips then, and the count is worth
+nothing. The next raise homes it, the next #HLD finds its switch slowly. After a
+restart by itself the lift remembers that it was up. It also says why it last
+restarted (#HL:BOOT).
 
 Firmware 1.1.1 has been tested on a computer only, the whole firmware against
 a simulated lift included. It fixes what a code review found:
@@ -97,8 +101,8 @@ a simulated lift included. It fixes what a code review found:
 - A homing that measures much less than the lift's travel ends in an error,
   instead of taking a loose wire for the bottom.
 - A lift that rises although its lower switch reads pressed (its plug is off)
-  stops after about 200 counts, instead of rising to where no command can
-  lower it.
+  stops after about 200 counts (400 since 1.1.2), instead of rising to where
+  no command can lower it.
 - A lift that has counted itself well above its lowest place, or that has not
   come far enough down from the top that homing found, answers #HLQD with 0,
   whatever its lower switch reads.
@@ -189,9 +193,12 @@ SignalBooster (below), or over Wi-Fi as a fallback.
 
 4. Connect the motor. Set a slow speed (`speed 60`), then `home`: the lift
    finds the upper switch, then the lower one, and measures its travel. If it
-   ends in "Homing travel <n> too short" and both switches are fine, your lift
-   is shorter than ours: set HOMING_TRAVEL_MIN_COUNTS in
-   include/motion_config.h to about 6 % under <n>, and flash again. Try
+   ends in "Homing travel <n> too short", check both switches; if they are
+   fine, the travel has changed since the last good homing: `clear` and `home`
+   once more, and the lift goes by the new one. If the console says that its end
+   stop was not within 150 counts of its lower switch, or `down` ends in "No end
+   stop below the pressed lower switch", see "When the lower switch and the
+   count disagree" in docs/SERIAL_COMMANDS.md. Try
    short moves (`up 500`, `down 500`) before full ones, and full ones before
    a higher speed.
 5. From a droid controller or a WCB console: `;wHoloLifter,#HLQ` asks for the
