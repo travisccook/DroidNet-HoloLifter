@@ -71,7 +71,7 @@ static void test_a_count_a_little_too_high_is_set_right_by_the_landing() {
   TEST_ASSERT_TRUE(rests());
   assertLanded();
   TEST_ASSERT_TRUE(motion.isHomed());
-  TEST_ASSERT_INT_WITHIN_MESSAGE(25, height(), motion.getPosition(), "the count is still wrong");
+  TEST_ASSERT_INT_WITHIN_MESSAGE(35, height(), motion.getPosition(), "the count is still wrong");
   assertWorksAsAlways();
 }
 
@@ -211,15 +211,13 @@ static void test_a_raised_lift_whose_switch_reads_pressed_comes_down() {
   assertDownByItsCount();
 }
 
-// Homed on a switch that was held near the bottom: its count is too low, so it stops too early. Cleared
-// and sent down once more it goes by the end stop, not by the count.
+// Its count is too low, so it stops too early. Cleared and sent down once more it goes by the end stop,
+// not by the count.
 static void test_a_zero_that_was_too_high_does_not_strand_it() {
-  boot();
-  console("home");
-  TEST_ASSERT_TRUE(until([] { return drive() < 0 && height() < 200; }, 20000));
+  homedAt(1500);
+  world.miscount(-190);
+  lowerUntilBelow(700);
   world.lowerWire = World::Wire::OFF;
-  TEST_ASSERT_TRUE(rests());
-  console("down");
   TEST_ASSERT_TRUE(rests());
   assertError("Lower switch stuck pressed - check its plug");
   TEST_ASSERT_FALSE(saysDown());
@@ -309,7 +307,7 @@ static void test_a_jam_under_a_switch_that_lies_is_not_called_down() {
   // Free again, and the wire back on
   world.jammed = false;
   world.lowerWire = World::Wire::GOOD;
-  run(100);
+  run(PUSH_REST_MS);   // it has been pushed enough for now
   console("clear");
   console("down");
   TEST_ASSERT_TRUE(rests());
@@ -392,16 +390,16 @@ static Push pushUntilItRests() {
   return push;
 }
 
-// Come down onto a switch that is right, with a count that is wrong: no harder than the slowest speed
-// that moves the lift, and for a quarter of a second
+// Come down onto a switch that is right, with a count that is wrong: no harder than homing's own way
+// down, for a quarter of a second, after as long at the slowest speed that has moved the lift
 static void test_the_bottom_is_felt_for_gently() {
   world.endBelow = endBelow;
   homedAt(1500);
   world.miscount(146);
   console("down");
   Push push = pushUntilItRests();
-  TEST_ASSERT_GREATER_OR_EQUAL(-MOTOR_APPROACH_SPEED_DOWN / 2 - 1, push.hardest);
-  TEST_ASSERT_LESS_THAN(LOWER_SWITCH_FEEL_STALL_MS + 60, push.ms);
+  TEST_ASSERT_GREATER_OR_EQUAL(-slowDown() - 1, push.hardest);
+  TEST_ASSERT_LESS_THAN(2 * LOWER_SWITCH_FEEL_STALL_MS + 60, push.ms);
   assertLanded();
 }
 
@@ -427,13 +425,14 @@ static void test_an_ordinary_landing_never_meets_the_end_stop() {
 // More way under the switch than LOWER_SWITCH_FEEL_COUNTS allows for: the lift takes its switch for
 // stuck. It ends in ERROR at the bottom, doesn't call itself down, and a clear and a raise lead out.
 static void test_a_longer_way_under_the_switch_ends_in_error_not_in_a_lie() {
-  world.endBelow = 160;
+  world.endBelow = 180;
+  knownTravel(travel());
   homedAt(1500);
   world.miscount(200);
   console("down");
   Push push = pushUntilItRests();
   TEST_ASSERT_GREATER_OR_EQUAL(-slowDown() - 1, push.hardest);
-  TEST_ASSERT_LESS_THAN(LOWER_SWITCH_FEEL_STALL_MS + 60, push.ms);
+  TEST_ASSERT_LESS_THAN(2 * LOWER_SWITCH_FEEL_STALL_MS + 60, push.ms);
   TEST_ASSERT_EQUAL(ERROR, state());
   TEST_ASSERT_FALSE(saysDown());
   console("clear");

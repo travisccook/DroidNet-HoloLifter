@@ -106,7 +106,10 @@ Motion (silent):
                     answers then: "Is the lift down", below. Since 1.1.2
                     homing goes on down past such a press, slowly: if the
                     switch opens again, homing ends as always, and if not, it
-                    ends in ERROR at the bottom instead of half way up
+                    ends in ERROR at the bottom instead of half way up. The
+                    first homing of a lift feels for the bottom as well, and
+                    so does one whose travel comes out more than 40 shorter
+                    than the last one that was proven ("Is the lift down")
     #HLG<pos>       go to absolute position (encoder counts, may be negative);
                     if not homed yet, runs homing first and then goes to
                     <pos>, checked against the soft limits homing just set
@@ -314,6 +317,8 @@ and, since 1.1.2, where the switch closed with the lift at rest, or a down has
 met it pressed and has not yet found out what that means, or found it stuck;
 where both switches have read pressed at once, a rise was stopped since the
 lower one stayed pressed, or a hand moved the lift with it pressed all the way.
+It answers 0 from the first moment that the switch reads pressed, until the
+lift has judged that press.
 
 The second one can also hold for a lift that is down: homing took an upper
 wire that opened for a moment for the top, and ended in "Homing travel <n> too
@@ -331,10 +336,13 @@ could close onto the holofan:
   With the wire off it answers 1.
   Only until the first #HLD since 1.1.2: that finds the switch stuck, brings
   the lift down and leaves the answer at 0.
-- A wire that comes off in the last 280 counts or so of a homing's descent is
-  taken for the bottom, that much too high; and a homed lift whose count is
-  too low by just as much as something holds the switch above the bottom lands
-  there.
+- A homed lift whose count is too low by just as much as something holds the
+  switch above the bottom lands there. #HLX, #HLD makes sure since 1.1.2: the
+  lift feels for the bottom then (it may take two of them). Homing no longer
+  sets such a zero: until 1.1.2 a wire that came off, or a cable that held the
+  switch, in the last 280 counts or so of its way down was taken for the
+  bottom. What is left of that: something that holds the switch from there all
+  the way down, no more than 150 counts above the end stop.
 - A lift that jams where something holds its switch as well (a cable can do
   both) stops as it would on the bottom. Homed, it answers 0 more than 200
   counts up; switched on raised and not homed since, it answers 1.
@@ -350,14 +358,16 @@ NOT TRIED ON A LIFT. On 2026-12-29 a lift stood on its switch with a count 146
 too high (it may have been moved by hand, below); and a switch whose plug or wire is off,
 or that a cable holds, reads pressed at any height. Until 1.1.2 a #HLD ended at
 every press, so the second left the lift half way up, where no command lowered
-it. Now a #HLD, a #HLG down and homing's way down go on at the slowest speed
-that moves the lift (30), and the first of these ends it:
+it. Now a #HLD, a #HLG down and homing's way down go on slowly (at 38, the
+slowest that the lift has been seen to move at; at 60, homing's own speed down,
+once it has stood still at that), and the first of these ends it:
 
     the switch opens     it was held, or a contact was loose. The move goes on
                          as always, no faster than homing's way down
-    the lift stops       within 100 counts of the press
-    moving               (LOWER_SWITCH_FEEL_COUNTS), 250 ms without movement: it
-                         is on the bottom, the motor is off. Up to 200 counts
+    the lift stops       within 150 counts of the press
+    moving               (LOWER_SWITCH_FEEL_COUNTS), 250 ms at 38 and then
+                         250 ms at 60 without movement: it is on the bottom,
+                         the motor is off. Up to 200 counts
                          off, the count is corrected ("Lower switch: position
                          <n> corrected to <m>") and #HLQD answers 1. Further
                          off, a lift jammed under a held switch would look the
@@ -371,12 +381,37 @@ that moves the lift (30), and the first of these ends it:
                          it can't move (error=Motor_stalled_and_lower_switch_
                          stuck_pressed_-_check_its_plug). #HLQD answers 0
 
-A #HLD on a lift that is not homed feels for the bottom each time it meets the
-switch, and one that starts there gets up to half a second of push, the second
-half at the homing-down speed. A #HLD repeated after that ends at once and does
-not push again; #HLX allows one more try. A homed lift that lands where its
-count has the switch (40 above home or less) stops on the switch as before,
-without any of this.
+That is a push of half a second onto the end stop, at most as hard as homing
+drives the lift down. Who gets one:
+
+    #HLD, not homed      each time it meets the switch
+    #HLD, homed          only where the switch and the count disagree. A lift
+                         that lands where its count has the switch (40 above
+                         home or less) stops on the switch as before
+    #HLX, then #HLD      also there: somebody asks again
+    #HLH                 the first homing of a lift, and one that measures more
+                         than 40 less than the last proven travel. That is kept
+                         over a power cut, so an ordinary homing never pushes
+
+And never again and again: a #HLD repeated on a bottom that was found so ends
+at once, for 10 s even after a #HLX, and #HLQD keeps its answer. Whatever is
+sent, and whatever the switch does, after 0.8 s of pushing without movement no
+#HLD starts another push until the lift has moved or 10 s have passed: two whole
+pushes, or about 1.3 s of ones that #HLS cut short. The console says "Down: it has just been pushed for <n> ms ..."; a lift
+that was in ERROR goes back into it.
+
+Homing is done only once the lower switch has opened again on the way up. If it
+doesn't, homing ends in ERROR (error=Lower_switch_still_pressed_-_check_its_plug)
+and the lift is not homed.
+
+#### Both switches read pressed
+
+Their common ground is off, say, or the lift stands at the top and the lower
+switch's wire is off. Every move ended in "Both limit switches triggered", and
+nothing lowered the lift. Since 1.1.2 #HLD still does, after #HLX: slowly, as
+under a lower switch that is stuck, by the count if the lift is homed and else
+to where it can't go on. It ends in ERROR, and #HLQD answers 0. #HLU, #HLH, #HLG
+and a relative "down <n>" are still refused.
 
 The switch mended with the lift at the bottom: #HLX, then #HLU (it homes first,
 a full rise), and the next #HLD ends in a 1.

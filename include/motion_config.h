@@ -88,18 +88,33 @@
 
 // A lift that goes down with its lower switch pressed, where the count does
 // not say that it is down, feels for the bottom (1.1.2). It goes on at
-// MOTOR_APPROACH_SPEED_DOWN, the slowest speed known to move it down. On the
-// bottom it comes to rest within the way that the platform has left under the
-// switch, and LOWER_SWITCH_FEEL_STALL_MS later the motor is off. One that goes
-// further than LOWER_SWITCH_FEEL_COUNTS has a switch that reads pressed for
-// another reason (its plug, its wire, a cable that holds it).
+// LOWER_SWITCH_FEEL_SPEED, the slowest speed that the lift has been seen moving
+// at: the last pass of a goto down, so not for long. (Its floor,
+// MOTOR_APPROACH_SPEED_DOWN, has never been reached.) On the bottom it comes to
+// rest within the way that the platform has left under the switch. As a stiff
+// lift may stand still at that speed too, it then gets MOTOR_HOMING_DOWN_SPEED,
+// which moves it at every homing: LOWER_SWITCH_FEEL_STALL_MS at each, and the
+// motor is off. One that goes further than LOWER_SWITCH_FEEL_COUNTS has a
+// switch that reads pressed for another reason (its plug, its wire, a cable
+// that holds it).
 // NOT TRIED ON A LIFT, and the way from the switch to the end stop is NOT
 // MEASURED: it must be less than LOWER_SWITCH_FEEL_COUNTS. If the switch was
 // right at 17:36 on 2026-12-29, it is more than about 55: the lift coasted 39
 // counts on after the press was read, 20 to 30 ms after the switch closed.
 // Set too small, a lift with a wrong count ends its down in ERROR on the end
-// stop, not called down, and homes after a clear.
-#define LOWER_SWITCH_FEEL_COUNTS   100
+// stop, not called down, and homing ends in the same ERROR as long as it has no
+// travel to go by. Set too large, a wire that comes off so close to the bottom
+// is taken for the bottom's own press, and the count is that much off.
+#define LOWER_SWITCH_FEEL_COUNTS   150
+#define LOWER_SWITCH_FEEL_SPEED    38
 #define LOWER_SWITCH_FEEL_STALL_MS 250   // more than MOTOR_REFRESH_MS, or one lost write to the driver would look like the bottom
+
+// Pushing down on the spot, on the end stop or a jam: after PUSH_MAX_MS in all
+// no down starts another push until the lift has moved, or nothing has pushed
+// for PUSH_REST_MS (1.1.2). One push counts for up to 620 ms, the last slow way
+// to the end stop included (up to 750 on a stiff lift), so that allows two
+// whole ones.
+#define PUSH_MAX_MS   800
+#define PUSH_REST_MS  10000
 
 #endif

@@ -145,19 +145,22 @@ class LandingRezeroes(unittest.TestCase):
     def test_a_homed_landing_rezeroes_before_going_idle(self):
         # only a homed lift, and only where the count has the switch (1.1.2: anywhere else it feels for the bottom)
         self.assertRegex(self.landing, r"^\s*uint8_t\s+slow\s*=\s*feelForBottom\(\s*\)\s*;")
-        m = re.search(r"if\s*\(\s*homed\s*&&\s*pos\s*<=\s*HOME_OFFSET_COUNTS\s*\+\s*LOWER_SWITCH_REZERO_ABOVE_COUNTS\s*\)\s*\{",
+        # nor after a #HLX: then it feels there too
+        m = re.search(r"if\s*\(\s*homed\s*&&\s*!\s*recheck\s*&&\s*pos\s*<=\s*HOME_OFFSET_COUNTS\s*\+\s*LOWER_SWITCH_REZERO_ABOVE_COUNTS\s*\)\s*\{",
                       self.feel)
         self.assertIsNotNone(m)
         landed = braced_block(self.feel, m.start())
         self.assertRegex(landed, r"^\s*motor\.stop\(\s*\)\s*;")
         # before setState(IDLE): the rest supervision reads its baseline in the new frame
-        self.assertRegex(landed, r"referenceAtSwitch\(\s*-\s*1\s*\)\s*;\s*setState\(\s*IDLE\s*\)\s*;")
+        self.assertRegex(landed, r"referenceAtSwitch\(\s*-\s*1\s*\)\s*;\s*endDown\(\s*\)\s*;")
+        end = function_body(self.code, "MotionController::endDown") or ""
+        self.assertRegex(end, r"^\s*motor\.stop\(\s*\)\s*;")
+        self.assertRegex(end, r"setState\(\s*IDLE\s*\)\s*;")
         self.assertRegex(landed, r"return\s+0\s*;\s*$")
 
     def test_the_feel_never_drives_faster_than_homing_does(self):
         speeds = re.findall(r"return\s+([^;]+);", self.feel)
-        self.assertEqual({"0", "min(targetSpeed, (uint8_t)(faster ? MOTOR_HOMING_DOWN_SPEED : MOTOR_APPROACH_SPEED_DOWN))"},
-                         set(speeds))
+        self.assertEqual({"0", "strong || stiff || trying ? MOTOR_HOMING_DOWN_SPEED : LOWER_SWITCH_FEEL_SPEED"}, set(speeds))
         self.assertNotIn("setMotorSpeed(", self.feel)
 
     def test_switch_seen_open_only_once_past_the_trigger_check(self):
@@ -253,8 +256,10 @@ class ReferenceAtSwitch(unittest.TestCase):
     def test_every_homed_write_is_a_reference(self):
         # homing's zero at the lower switch, the re-anchor, the re-zero, and the correction once
         # a homed lift has felt the bottom; not homed, that last write leaves the drift alone
-        homing = function_body(self.code, "MotionController::handleHoming") or ""
-        self.assertRegex(homing, r"ENCODER_WRITE\(\s*encoder\s*,\s*HOME_OFFSET_COUNTS\s*\)\s*;\s*positionReferenced\(\s*\)\s*;")
+        # (felt out, the lift stands below the switch then: home is where that closed)
+        homing = function_body(self.code, "MotionController::homingFoundBottom") or ""
+        self.assertRegex(homing, r"ENCODER_WRITE\(\s*encoder\s*,\s*HOME_OFFSET_COUNTS\s*\+\s*pos\s*-\s*pressedAt\s*\)\s*;"
+                                 r"\s*positionReferenced\(\s*\)\s*;")
         self.assertEqual(4, self.code.count("ENCODER_WRITE("))
         self.assertEqual(4, self.code.count("positionReferenced();"))
         felt = function_body(self.code, "MotionController::feltTheBottom") or ""
@@ -299,10 +304,13 @@ class ClearAfterAMissedSwitchDropsHoming(unittest.TestCase):
         self.assertIn('"Lower switch did not trigger - check lower switch"', body)
         self.assertIn('"Lower switch did not trigger (stalled) - check lower switch"', body)
         marked = function_body(self.code, "MotionController::lowerSwitchErrorState") or ""
-        self.assertRegex(marked, r"^\s*lowerSwitchFault\s*=\s*true\s*;\s*enterErrorState\(\s*message\s*\)\s*;")
+        # with both switches pressed it is their wiring, whatever the down ended on
+        self.assertRegex(marked, r"^\s*lowerSwitchFault\s*=\s*true\s*;\s*enterErrorState\(\s*motionprofile::wiringFault\("
+                                 r"[^?]*\?\s*BOTH_PRESSED\s*:\s*message\s*\)\s*;")
         self.assertEqual(1, self.code.count("lowerSwitchFault = true"), "only errors about that switch are marked")
-        # the missed switch, and the two ends of a down under a switch stuck pressed (1.1.2)
-        self.assertEqual(4, self.code.count("lowerSwitchErrorState("))
+        # the missed switch, the two ends of a down under a switch stuck pressed, the same again where it has
+        # been pushed enough, and a down with both switches pressed (1.1.2)
+        self.assertEqual(6, self.code.count("lowerSwitchErrorState("))
 
     def test_clear_asks_homed_after_clear_and_drops_homing(self):
         m = re.search(r"bool\s+(\w+)\s*=\s*motionprofile::homedAfterClear\(\s*homed\s*,\s*lowerSwitchFault\s*\)\s*;",

@@ -35,7 +35,7 @@ static void assertHomedJustAboveTheBottom() {
   TEST_ASSERT_TRUE(motion.isHomed());
   TEST_ASSERT_INT_WITHIN(20, SOFT_LIMIT_MARGIN, motion.getPosition());
   TEST_ASSERT_TRUE(stillAndOff());
-  // Onto each switch once, never on to an end stop
+  // Onto each switch once, never on to an end stop: a travel it knows needs no feeling for the bottom
   TEST_ASSERT_GREATER_OR_EQUAL(travel(), highest());
   TEST_ASSERT_LESS_THAN(travel() + 40, highest());
   TEST_ASSERT_LESS_OR_EQUAL(0, lowest());
@@ -43,6 +43,7 @@ static void assertHomedJustAboveTheBottom() {
 }
 
 static void test_home_from_the_bottom() {
+  knownTravel(travel());
   boot();
   homeLift();
   run(500);
@@ -50,6 +51,7 @@ static void test_home_from_the_bottom() {
 }
 
 static void test_home_from_half_way() {
+  knownTravel(travel());
   world.height = 1500;
   world.watch();
   boot();
@@ -59,6 +61,7 @@ static void test_home_from_half_way() {
 }
 
 static void test_home_from_the_upper_switch_backs_off_and_finds_it_again() {
+  knownTravel(travel());
   world.height = world.travel + 10;
   world.watch();
   boot();
@@ -170,7 +173,7 @@ static void test_every_move_ends_on_the_switch_ahead() {
   run(300);
   TEST_ASSERT_EQUAL(IDLE, state());
   TEST_ASSERT_TRUE(stillAndOff());
-  TEST_ASSERT_INT_WITHIN(20, 300, height());
+  TEST_ASSERT_INT_WITHIN(30, 300, height());   // slowed down for the switch, not for its target
   TEST_ASSERT_FALSE(saysDown());
 }
 
@@ -720,6 +723,7 @@ static void test_down_past_a_dead_lower_switch_ends_in_error() {
 }
 
 static void test_a_missed_lower_switch_stops_it_before_a_far_end_stop() {
+  knownTravel(travel());
   world.endBelow = 600;
   boot();
   homeLift();
@@ -739,7 +743,7 @@ static void test_both_switches_pressed_is_a_wiring_fault() {
   TEST_ASSERT_TRUE(until([] { return state() == ERROR; }, 100));
   assertError("Both limit switches triggered");
   console("clear");
-  for (const char* move : {"up", "down", "home", "goto 1500"}) {
+  for (const char* move : {"up", "home", "goto 1500", "down 100"}) {   // down alone goes: hard_lift.cpp
     console(move);
     assertError("Both limit switches triggered");
     console("clear");

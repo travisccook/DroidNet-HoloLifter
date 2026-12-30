@@ -92,7 +92,8 @@ Red and black are motor power, not encoder power. Wrong wiring destroys parts.
 
 - Never home on power-up. Homing runs on `home` / `#HLH`, or automatically
   before the first `up` or `goto`. `down` never homes: before homing it runs
-  slowly onto the lower switch. Homing state is not saved.
+  slowly onto the lower switch. Homing state is not saved, only the last proven
+  travel (1.1.2).
 - `down` / `#HLD` always ends on the lower switch (so `#HLQD` can report the
   lift down): homed, it slows before the lower soft limit and runs on at the
   homing-down speed until the switch stops it, and stops in ERROR if the
@@ -103,16 +104,26 @@ Red and black are motor power, not encoder power. Wrong wiring destroys parts.
 - `#HLQD` answers 1 only when the lift has reason to believe its lower switch
   (1.1.1): one that has counted itself well above its lowest place, or has not
   come far enough down from the top that homing found, answers 0 whatever the
-  switch reads, and so does one whose press is not felt out yet (below). A
+  switch reads, and so does one whose press is not felt out yet (below), from
+  the very pass that sees it: the mesh is served before `motion.update()`. A
   panel closes over the lift on that answer.
 - The count and the lower switch can each be wrong, so neither ends a down on
   its own where they disagree (1.1.2, `feelForBottom()`; not tried on a lift):
   the lift goes on down slowly. It stops within `LOWER_SWITCH_FEEL_COUNTS`: it
   is on the bottom, and the count is corrected, or homing dropped if it was
   over 200 off. It gets further: the switch is stuck, a homed lift stops at
-  home by its count, and the move ends in ERROR. Keep the push small: the
-  slowest speed that moves the lift, motor off after 250 ms without movement,
-  and never again at a repeated `#HLD` (only after `#HLX`).
+  home by its count, and the move ends in ERROR. "It doesn't move" proves the
+  bottom only at a speed that is known to move the lift: 250 ms at
+  `LOWER_SWITCH_FEEL_SPEED`, then 250 ms at homing's own. Keep the push small:
+  never again at a repeated `#HLD`, and whatever is sent and whatever the
+  switch does, `pushedEnough()` allows no new one for `PUSH_REST_MS` after
+  `PUSH_MAX_MS` in all, until the lift has moved.
+- Homing takes a lower switch for the bottom only with a travel that is not
+  shorter than the last proven one (`provenTravel`, kept in the flash). The
+  first travel of all, and a shorter one, are felt out; and homing is not done
+  before that switch has opened again on the way up (1.1.2).
+- With both switches pressed only `#HLD` runs, slowly, and it ends in ERROR
+  (1.1.2). Never refuse it: it is the one way down that needs neither switch.
 - Nothing counts reliably while a hand moves the platform: the drive slips
   (1.1.2, `watchCountAtRest()`; not tried on a lift). At rest, more than
   `REST_MOVED_COUNTS` away from where the lift settled drops homing, and so

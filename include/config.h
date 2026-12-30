@@ -100,6 +100,8 @@
 #define EEPROM_MAGIC_VALUE   0xA5        // Signature for valid config
 
 #define EEPROM_CONFIG_ADDR   0x10        // Configuration structure address
+#define EEPROM_TRAVEL_ADDR   0x40        // ProvenTravel, after the configuration
+#define EEPROM_TRAVEL_MAGIC  0x5C
 #define CONFIG_VERSION       2           // v2: margin applied once (v1 applied it twice; loadConfig doubles a v1 margin)
 
 // ===== Safety Parameters =====
@@ -160,6 +162,13 @@ struct SystemConfig {
   int32_t softLimitMargin;               // Soft limit margin from hard limits (counts)
   bool autoHome;                         // Auto-home on first movement
   uint8_t reserved[16];                  // Reserved for future use
+};
+
+// The travel of the last homing whose bottom was certain (1.1.2). Not part of
+// SystemConfig: its reserve holds whatever was in memory when it was written
+struct ProvenTravel {
+  uint8_t magicByte;                     // EEPROM_TRAVEL_MAGIC
+  int32_t travel;                        // counts from switch to switch
 };
 
 #endif // CONFIG_H

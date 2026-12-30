@@ -7,7 +7,7 @@
 class EEPROMClass {
  public:
   bool begin(size_t) { return true; }
-  bool commit() { return true; }
+  bool commit() { world.commits++; world.run(world.commitMs); return true; }   // the flash is slow, and nothing else runs meanwhile
   uint8_t read(int at) { return world.eeprom[at]; }
   void write(int at, uint8_t v) { world.eeprom[at] = v; }
   template <class T> T& get(int at, T& t) { memcpy((void*)&t, world.eeprom + at, sizeof(T)); return t; }

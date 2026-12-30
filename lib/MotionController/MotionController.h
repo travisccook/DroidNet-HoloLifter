@@ -101,6 +101,7 @@ public:
      * @param distance Optional distance to move (0 = continuous until the
      *        lower limit switch or a stop; homed, it slows before the lower
      *        soft limit and runs on onto the switch at the homing-down speed)
+     *        With both switches pressed it is the one move that runs (1.1.2).
      * @return false if refused (ERROR state, or a relative move before homing
      *         or below the lower soft limit)
      */
@@ -130,7 +131,8 @@ public:
      * Clear error state and return to IDLE. Keeps homing, except after
      * "Lower switch did not trigger" (1.1.0): then the lift is no longer
      * homed, so the next down runs onto the lower switch and zeroes there,
-     * and the next up, home or goto homes first (a full rise)
+     * and the next up, home or goto homes first (a full rise). The next down
+     * feels for the bottom even where the count says "down" (1.1.2)
      * @return false if the fault cannot be cleared (no motor driver)
      */
     bool clearError();
@@ -206,7 +208,9 @@ public:
      * the lowest place it has been, or has not come far enough down from the
      * top that homing found. The switch is normally closed, so it reads
      * pressed wherever the lift is when its plug or a wire is off. Nor does
-     * a press count that a down has yet to feel out, or could not (1.1.2)
+     * a press count that a down has yet to feel out, or could not, nor in the
+     * pass that has only just seen it: the mesh is served before update()
+     * (1.1.2)
      */
     bool lowerSwitchDoubtful() const;
 
@@ -325,11 +329,26 @@ private:
     int32_t pressFrom;        // Where the lift stood when the feeling began
     bool pressEdge;           // ... and whether the switch closed there (a down that starts pressed has no edge)
     bool pressRefuted;        // Felt out, and the count was too far off to call it the bottom: homing decides
-    bool felt;                // Felt out at feltAt: further downs don't push there again (until #HLX)
+    bool felt;                // Felt out at feltAt: further downs don't push there again (until #HLX,
+                              // and then not before PUSH_REST_MS)
     int32_t feltAt;
+    uint32_t feltMs;          // ... when
+    bool landed;              // This press is the bottom's, as far as anything here can tell; until then it is in
+                              // doubt, from the very pass that sees it. (Pressed since power-up counts: there is
+                              // nothing against it)
+    bool recheck;             // #HLX: the next down feels for the bottom even where the count says "down"
     bool lowerWasOpen;        // The lower switch read open on the last pass
     bool creep;               // This down met a press in doubt: slow until it ends
-    int32_t moveFrom;         // Where this move began
+    bool stiff;               // This down stood still at LOWER_SWITCH_FEEL_SPEED, and went on at the homing speed
+    bool trying;              // That speed is being tried just now
+
+    int32_t provenTravel;     // The last travel whose bottom is certain (kept in the flash); 0 = none yet
+
+    // Pushing down without moving (trackPush(), pushedEnough())
+    int32_t pushMoved;        // Moved since the time below began to count
+    uint32_t pushMs;          // Driven down for this long, and no further down for it
+    uint32_t pushedAt;
+    uint32_t pushPassMs;      // The last pass
 
     // Rest supervision (IDLE/STOPPED/ERROR): re-send stop, see superviseRest()
     uint32_t restStopMs;
@@ -366,6 +385,8 @@ private:
     void watchCountAtRest(int32_t pos);  // At rest: a count that moves, or an upper switch that contradicts it,
                                          // can't be trusted: not homed any more (1.1.2)
     void checkUpperSwitchAtRest(int32_t pos);  // It reads pressed well below where homing found it: not homed any more
+    void homingFoundBottom(int32_t pressedAt, bool feltOut);  // Homing's stage 1 done: zero, limits, homed
+    void proveTravel(int32_t travel, bool feltOut);  // Keep it as provenTravel, if it is news
     void finishHoming();  // Homing done: IDLE, or continue a pending `up`
 
     // ===== Safety Checks =====
@@ -403,9 +424,13 @@ private:
 
     bool headingUp() const;       // The present move is driving, or about to drive, the lift up
     bool headingDown() const;     // ... down
+    void doubtPress(bool edge);   // The press is in doubt from here on (edge: the switch closed right here)
     uint8_t feelForBottom();      // A down with the lower switch pressed: the speed to go on down at, or 0 if
                                   // the move has ended here
     void feltTheBottom();         // The lift has stopped moving under the pressed switch: what that means
+    void endDown();               // Down: IDLE, or ERROR if the upper switch reads pressed too
+    void trackPush(int32_t moved);  // update(): how long the motor has driven the lift down on the spot
+    bool pushedEnough();          // A down would only push again: ended; true if so
     void beginMove();             // A manual move or a goto starts, or turns round: nothing met on the way yet
 
     // ===== Helper Functions =====

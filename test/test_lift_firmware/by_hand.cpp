@@ -211,25 +211,29 @@ static void test_put_down_by_hand_under_a_press_that_stays_is_not_down() {
   assertWorks();
 }
 
-// Put up by hand onto the upper switch, sent down, and the lower one's plug comes off as the lift leaves it:
-// a wiring fault, and the lift runs on until only the lower switch reads pressed. Nothing is known of its height
-// but that both read pressed at once, so neither is to be believed
+// Put up by hand onto the upper switch, sent down, and the lower one's plug comes off as the lift leaves it.
+// Nothing is known of its height but that both read pressed at once, so neither is to be believed: stopped there,
+// it is not down, and it comes down as under any switch that stays pressed
 static void test_lifted_by_hand_a_wiring_fault_at_the_top_is_not_down() {
   homedAndDown();
   byHand(travel() + 5, handCounted);
   console("down");
   TEST_ASSERT_TRUE(until([] { return height() < travel() + 3; }, 3000));
   world.lowerWire = World::Wire::OFF;
+  TEST_ASSERT_TRUE(until([] { return !motion.getUpperLimit(); }, 3000));
+  console("stop");
+  run(300);
+  TEST_ASSERT_GREATER_THAN(travel() - 150, height());
+  TEST_ASSERT_FALSE(saysDown());
+  console("down");
   TEST_ASSERT_TRUE(rests());
   run(300);
-  assertError("Both limit switches triggered");
-  TEST_ASSERT_FALSE(motion.getUpperLimit());
-  TEST_ASSERT_GREATER_THAN(travel() - 100, height());
+  assertError("Motor stalled and lower switch stuck pressed");
+  TEST_ASSERT_TRUE(onLowerSwitch());
   TEST_ASSERT_FALSE(saysDown());
   world.lowerWire = World::Wire::GOOD;
   run(50);
   console("clear");
-  assertLowers();
   assertWorks();
 }
 

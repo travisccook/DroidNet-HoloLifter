@@ -85,7 +85,9 @@ be left standing half way up: its lower switch read pressed there, and every
 says that the lift is up goes on down slowly, until the lift stops moving or
 the switch opens. It corrects a count that was wrong, and says so when it is the
 switch (docs/SERIAL_COMMANDS.md, "When the lower switch and the count
-disagree"). A lift moved by hand is no longer taken for homed: its drive slips
+disagree"). With both switches reading pressed, #HLD now brings the lift down
+too. Homing makes sure of the bottom the first time, and whenever its travel
+comes out shorter than before: a short push onto the end stop. A lift moved by hand is no longer taken for homed: its drive slips
 then, and the count is worth nothing. The next raise homes it, the next #HLD
 finds its switch slowly. It also says why it last restarted (#HL:BOOT).
 
@@ -221,7 +223,9 @@ Motion:
     #HLX            clear an error (e.g. after a stall); keeps homing, except
                     after "Lower switch did not trigger": then the next #HLD
                     runs to the lower switch and zeroes there, and #HLU, #HLH
-                    and #HLG home first, rising to the upper switch (1.1.0)
+                    and #HLG home first, rising to the upper switch (1.1.0).
+                    The next #HLD makes sure of the bottom, with a short
+                    push onto it (1.1.2)
 
 The lift never homes by itself at power-up. The first #HLU or #HLG homes it
 first; #HLD before homing runs at homing speed down to the lower switch.

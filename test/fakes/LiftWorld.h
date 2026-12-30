@@ -64,7 +64,10 @@ struct World {
   double endBelow = 60, endAbove = 70;   // how far beyond the switches the end stops sit
   double speed = 0;        // counts a second, up positive
   bool   jammed = false;   // the platform does not move, whatever the motor does
-  int    startsAt = 0;     // a drive below this does not start it from rest (friction)
+  int    startsAt = 0;     // friction: a drive below this does not start it from rest ...
+  int    stopsAt = 0;      // ... and one below this lets it come to a stop
+  double springBack = 0;   // pushed against something, the gears wind up by so many counts, and let go with the motor
+  double pushedDownMs = 0; // how long the motor has driven it down against its end stop or a jam
   double lowest = 0, highest = 0;   // since the last watch()
   void watch() { lowest = highest = height; }
 
@@ -76,8 +79,9 @@ struct World {
   double  counted = 0;
   double  countsUp = 1.0;  // counted per count of height on the way up (the lift: 0.976 to 0.99)
   int64_t encoderZero = 0;
-  int64_t encoder() const { return (int64_t)floor(counted) + encoderZero; }
-  void setEncoder(int64_t v) { encoderZero = v - (int64_t)floor(counted); }
+  double  wound = 0;       // what springBack has added
+  int64_t encoder() const { return (int64_t)floor(counted + wound) + encoderZero; }
+  void setEncoder(int64_t v) { encoderZero = v - (int64_t)floor(counted + wound); }
   void miscount(int64_t by) { encoderZero += by; }   // counts that no move made (up positive)
 
   // ---- the limit switches: normally closed to GND, pulled up, so open reads HIGH = pressed ----
@@ -107,6 +111,8 @@ struct World {
   std::string typed, printed;
   std::map<std::string, std::string> nvs;    // "namespace/key"
   uint8_t eeprom[512] = {0};
+  uint32_t commitMs = 30;
+  int commits = 0;
 
   // ---- the radio, Wi-Fi and HTTP ----
   int     espNowFailures = 0;   // the next esp_now_init() calls that fail
@@ -148,11 +154,15 @@ struct World {
     driver.tick();
     int    d = driver.drive();
     double want = d == 0 ? 0 : (d > 0 ? 1280 : -1540) * pow(fabs(d) / 127.0, 0.7);
-    if (fabs(speed) < 5 && abs(d) < startsAt) want = speed = 0;
+    if (abs(d) < (fabs(speed) < 5 ? startsAt : stopsAt)) want = 0;
+    if (want == 0 && fabs(speed) < 5) speed = 0;
     speed = jammed ? 0 : speed + (want - speed) * 0.05;   // follows the drive in about 20 ms
     double to = fmin(fmax(height + speed / 1000, -endBelow), travel + endAbove);
     counted += (to - height) * (to > height ? countsUp : 1.0);
     height = to;
+    bool against = jammed || (d < 0 && height <= -endBelow) || (d > 0 && height >= travel + endAbove);
+    if (against && d < 0) pushedDownMs++;
+    wound += ((against && d != 0 ? (d < 0 ? -springBack : springBack) : 0) - wound) * 0.05;
     if (handSpeed > 0) {
       double by = fmin(handSpeed / 1000, fabs(handTo - height));
       if (by < handSpeed / 1000) handSpeed = 0;   // there

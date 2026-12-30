@@ -71,6 +71,33 @@ inline int  travel() { return (int)lround(world.travel); }
 inline bool onLowerSwitch() { return world.height <= 0; }
 inline bool stillAndOff() { return drive() == 0 && fabs(world.speed) < 1; }
 
+// How the lift itself may differ from the simulation's first guess: nobody has measured the way from the
+// lower switch to the end stop, nor the least drive that moves the lift. 60 of 255 (30 of the driver's
+// 127) is the least it is known to move at, down: every homing goes down at it.
+struct Lift { const char* name; double endBelow; int startsAt, stopsAt; double springBack; };
+constexpr Lift LIFTS[] = {{"as first guessed", 60, 0, 0, 0},
+                          {"stiff", 60, 29, 27, 0},
+                          {"deep and springy", 130, 0, 0, 15},
+                          {"stiff, deep and springy", 95, 29, 27, 15}};
+inline void useLift(const Lift& lift) {
+  world.endBelow = lift.endBelow;
+  world.startsAt = lift.startsAt;
+  world.stopsAt = lift.stopsAt;
+  world.springBack = lift.springBack;
+}
+
+// Before boot(): homing has proven this travel on an earlier evening, so it has something to compare with
+// and doesn't feel for the bottom.
+inline void knownTravel(int32_t counts) {
+  ProvenTravel p = {EEPROM_TRAVEL_MAGIC, counts};
+  memcpy(world.eeprom + EEPROM_TRAVEL_ADDR, &p, sizeof(p));
+}
+inline int32_t keptTravel() {
+  ProvenTravel p;
+  memcpy(&p, world.eeprom + EEPROM_TRAVEL_ADDR, sizeof(p));
+  return p.magicByte == EEPROM_TRAVEL_MAGIC ? p.travel : 0;
+}
+
 // By hand to `to`, with the motor off; `counted` of every count of height reaches the encoder.
 inline void byHand(double to, double counted = 0.47, double countsPerS = 800) {
   world.handTo = to;
@@ -186,6 +213,7 @@ void runFresh(void (*test)(), const char* name, const char* file, int line);
 void runMotionTests();   // motion.cpp
 void runLowerSwitchTests();   // lower_switch.cpp
 void runByHandTests();   // by_hand.cpp
+void runHardLiftTests(); // hard_lift.cpp
 void runMeshTests();     // mesh.cpp
 void runUpdateTests();   // updates.cpp
 
