@@ -676,10 +676,11 @@ bool MotionController::wentTooFar(int32_t pos) const {
 
 // Homing, with nothing to compare its travel with, and still close under the
 // press: go by the switch, as before 1.1.2, or such a lift could never be
-// raised. But no landing on that zero is believed without its end stop (homedSure)
+// raised. But no landing on that zero is believed without its end stop (homedSure),
+// and a travel shorter than one proven before is not believed here either
 bool MotionController::homedBySwitch() {
     if (state != HOMING || knownTravel() > 0 || pressFrom - ENCODER_READ(encoder) > 2 * LOWER_SWITCH_DEEP_COUNTS ||
-        !motionprofile::travelPlausible(abs(homingUpperLimitPos - pressFrom), 0)) {
+        !motionprofile::travelPlausible(homingTravel(), provenTravel)) {
         return false;
     }
     press = Press::PLAIN;
@@ -696,8 +697,31 @@ void MotionController::noEndStop() {
     }
     noEnd = true;
     noEndMs = millis();
-    travelDoubted = true;  // no longer something to go by, until a homing has felt the bottom again
+    travelDoubted = true;  // no longer how far it may go down, until a homing has felt the bottom again
+    // On a rebuilt lift that is what to say, for only that can be put right
+    if (state == HOMING && !motionprofile::travelPlausible(homingTravel(), provenTravel)) {
+        refuseTravel(homingTravel());
+        return;
+    }
     lowerSwitchErrorState(NO_END_STOP);
+}
+
+// A travel that is too short for the one proven before is never believed, however
+// often it is measured: a cable that stops the platform and presses the switch
+// measures the same one every time, and the lift would call itself down up there
+// (1.1.2). Whoever has changed the lift says so (forgetTravel())
+void MotionController::refuseTravel(int32_t travel) {
+    pressRefuted = true;  // so no "down" here either, however short the lift is
+    char msg[64];         // the mesh cuts it there as well (LiftCommands)
+    if (provenTravel > 0) {
+        Console.printf("Homing: %ld counts from switch to switch, and %ld before. Does a cable stop the lift, or is a plug loose? "
+                       "Free it, clear, down, home\n", (long)travel, (long)provenTravel);
+        Console.println(F("Only if the lift itself or a switch was changed: resettravel (#HLTRVRST), then home it and watch it come all the way down"));
+        snprintf(msg, sizeof(msg), "Homing travel %ld too short - jam? plug? If rebuilt #HLTRVRST", (long)travel);
+    } else {
+        snprintf(msg, sizeof(msg), "Homing travel %ld too short - check both limit switches", (long)travel);
+    }
+    enterErrorState(msg);
 }
 
 void MotionController::feltTheBottom() {
@@ -706,7 +730,11 @@ void MotionController::feltTheBottom() {
     currentSpeed = 0;
     risePressed = 0;  // it stands on something: what it rose before, or seemed to, is over
 
-    if (press == Press::STUCK) {
+    int32_t travel = homingTravel();
+    bool tooShort = state == HOMING && !motionprofile::travelPlausible(travel, provenTravel);
+    // So close under the press, a homing with too short a travel ends for that,
+    // not for the switch: the lift may have been rebuilt, with more way there
+    if (press == Press::STUCK && !(tooShort && pressFrom - pos <= LOWER_SWITCH_DEEP_COUNTS)) {
         if (homedBySwitch()) {
             return;
         }
@@ -732,8 +760,11 @@ void MotionController::feltTheBottom() {
     landed = true;  // unless pressRefuted
     recheck = false;
 
-    int32_t travel = abs(homingUpperLimitPos - pressFrom);
-    if (state == HOMING && motionprofile::travelPlausible(travel, knownTravel())) {
+    if (tooShort) {
+        refuseTravel(travel);
+        return;
+    }
+    if (state == HOMING) {
         bool sure = pressFrom - pos <= LOWER_SWITCH_FEEL_COUNTS;
         if (sure) {
             proveTravel(travel);
@@ -742,14 +773,6 @@ void MotionController::feltTheBottom() {
         return;
     }
     pressRefuted = far;
-    if (state == HOMING) {
-        Console.printf("Homing: the travel was %ld before. If the lift has changed, clear this and home it again\n", (long)knownTravel());
-        travelDoubted = true;  // refused once, not for good
-        char msg[64];
-        snprintf(msg, sizeof(msg), "Homing travel %ld too short - check both limit switches", (long)travel);
-        enterErrorState(msg);
-        return;
-    }
     if (far) {
         if (homed) {
             dropHoming("lower");  // the count is wrong, or the switch is: the next raise finds out
@@ -958,15 +981,34 @@ void MotionController::loadConfig() {
 }
 
 void MotionController::proveTravel(int32_t travel) {
-    // Only one that was felt out: a cable that holds the switch could shorten it
-    // a little at every homing. Written to the flash only when it changes, with
-    // the motor off
+    // Only one that was felt out, and only a longer one: a cable that holds the
+    // switch, or a jam, could shorten it a little at every homing. A lift can't
+    // come further than it can
     travelDoubted = false;
-    if (abs(travel - provenTravel) <= POSITION_DEADBAND) {
-        return;
+    if (travel > provenTravel + POSITION_DEADBAND) {
+        keepTravel(travel);
     }
+}
+
+bool MotionController::forgetTravel() {
+    if (isMoving()) {
+        Console.println(F("ERROR the travel is kept: stop the lift first"));
+        return false;
+    }
+    if (provenTravel == 0) {
+        Console.println(F("OK no travel is known: the next homing measures it"));
+        return true;
+    }
+    Console.printf("OK the travel of %ld is forgotten: the next homing measures it anew. Watch that the lift comes all the way down\n",
+                   (long)provenTravel);
+    keepTravel(0);
+    return true;
+}
+
+void MotionController::keepTravel(int32_t travel) {
+    // To the flash, with the motor off
     provenTravel = travel;
-    ProvenTravel stored = {EEPROM_TRAVEL_MAGIC, travel};
+    ProvenTravel stored = {(uint8_t)(travel > 0 ? EEPROM_TRAVEL_MAGIC : 0), travel};
     #ifdef ESP32_THING_PLUS
     EEPROM.begin(512);  // ESP32 requires EEPROM.begin() with size
     #endif
@@ -1121,7 +1163,7 @@ void MotionController::handleHoming() {
             upperLimitCalibrated = true;
             // However high the lift was switched on: from here it is at least
             // this far down to the lower switch
-            aboveByTop = knownTravel() > 0 ? knownTravel() : HOMING_TRAVEL_MIN_COUNTS;
+            aboveByTop = provenTravel > 0 ? provenTravel : HOMING_TRAVEL_MIN_COUNTS;
 
             DEBUG_PRINTLN(F("=== HOMING Stage 0 Complete ==="));
             DEBUG_PRINT(F("  Encoder at upper limit: "));
@@ -1162,7 +1204,7 @@ void MotionController::handleHoming() {
         // travel of all, are felt out: onto the end stop, gently
         if (lowerLimit.isTriggered() &&
             (press != Press::PLAIN || knownTravel() == 0 ||
-             abs(travelDistance - knownTravel()) > LOWER_SWITCH_REZERO_ABOVE_COUNTS)) {
+             abs(travelDistance - provenTravel) > LOWER_SWITCH_REZERO_ABOVE_COUNTS)) {
             uint8_t slow = feelForBottom();
             if (slow > 0) {
                 setMotorSpeed(-slow);

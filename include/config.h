@@ -164,8 +164,9 @@ struct SystemConfig {
   uint8_t reserved[16];                  // Reserved for future use
 };
 
-// The travel of the last homing that stood on its end stop, close under its switch (1.1.2). Not part of
-// SystemConfig: its reserve holds whatever was in memory when it was written
+// The longest travel of a homing that stood on its end stop, close under its switch (1.1.2); only
+// resettravel (#HLTRVRST) erases it. Not part of SystemConfig: its reserve holds whatever was in
+// memory when it was written
 struct ProvenTravel {
   uint8_t magicByte;                     // EEPROM_TRAVEL_MAGIC
   int32_t travel;                        // counts from switch to switch

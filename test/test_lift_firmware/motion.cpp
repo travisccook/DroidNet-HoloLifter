@@ -458,8 +458,8 @@ static void test_a_loose_wire_near_where_it_was_switched_on_is_no_bottom() {
   lowerInVain();
 }
 
-// A travel a little under the least that homing accepts: homing refuses it, but the lift is down on
-// its switch and says so, or the panel above it could not close.
+// A travel a little under the least that homing accepts: homing refuses it. The lift may be down on its
+// switch, or on a cable that presses it, so it doesn't call itself down; and #HLD still works.
 static void test_a_travel_just_too_short_still_lands() {
   world.travel = 1300;
   knownTravel(1500);
@@ -469,12 +469,13 @@ static void test_a_travel_just_too_short_still_lands() {
   assertError("Homing travel ");
   run(300);
   TEST_ASSERT_TRUE(onLowerSwitch());
-  TEST_ASSERT_TRUE(saysDown());
+  TEST_ASSERT_FALSE(saysDown());
   console("clear");
   console("down");
   run(1000);
   TEST_ASSERT_EQUAL(IDLE, state());
-  TEST_ASSERT_TRUE(saysDown());
+  TEST_ASSERT_TRUE(onLowerSwitch());
+  TEST_ASSERT_FALSE(saysDown());
 }
 
 // ... nor where the wire comes off on the way up, homing or homed, however soon somebody presses STOP

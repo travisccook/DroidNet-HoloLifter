@@ -39,7 +39,7 @@ inline const char* meshRefusal(lift::Cmd c, bool updating) {
 inline const char* usbRefusal(const char* word, bool hasArg, bool updating) {
   if (!updating || !word) return nullptr;
   static const char* const always[] = {"up", "down", "home", "goto", "clear", "reset", "enable",
-                                       "saveconfig", "loadconfig", "resetconfig"};
+                                       "saveconfig", "loadconfig", "resetconfig", "resettravel"};
   for (const char* w : always) if (strcmp(word, w) == 0) return REFUSAL_UPDATING;
   static const char* const withArg[] = {"pos", "position", "speed", "margin"};
   if (hasArg) for (const char* w : withArg) if (strcmp(word, w) == 0) return REFUSAL_UPDATING;

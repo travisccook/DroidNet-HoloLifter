@@ -445,6 +445,10 @@ void processCommand() {
         cmdParser.sendOK("Configuration reset to defaults");
     }
 
+    else if (strcmp(cmd, "resettravel") == 0) {
+        motion.forgetTravel();  // answers itself, as it does for #HLTRVRST
+    }
+
     // ===== Calibration Commands =====
 
     else if (strcmp(cmd, "margin") == 0) {
@@ -522,6 +526,7 @@ void printHelp() {
     Console.println(F("  saveconfig        - Save config to EEPROM"));
     Console.println(F("  loadconfig        - Load config from EEPROM"));
     Console.println(F("  resetconfig       - Reset config to defaults"));
+    Console.println(F("  resettravel       - Only after the lift or a switch was changed: forget its travel"));
     Console.println();
     Console.println(F("Holofan Control:"));
     Console.println(F("  relay <on|off>    - Control relay (holofan power)"));

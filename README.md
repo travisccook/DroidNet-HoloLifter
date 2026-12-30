@@ -193,9 +193,12 @@ SignalBooster (below), or over Wi-Fi as a fallback.
 
 4. Connect the motor. Set a slow speed (`speed 60`), then `home`: the lift
    finds the upper switch, then the lower one, and measures its travel. If it
-   ends in "Homing travel <n> too short", check both switches; if they are
-   fine, the travel has changed since the last good homing: `clear` and `home`
-   once more, and the lift goes by the new one. If the console says that its end
+   ends in "Homing travel <n> too short", something stops the lift or presses
+   its lower switch on the way (a cable, a loose plug): find it, then `clear`,
+   `down` and `home`. It refuses such a travel every time. Only if you have
+   changed the lift itself or moved a switch, send `resettravel` once (or
+   `#HLTRVRST`), then `home`, and watch that it comes down all the way: it
+   believes what it measures then. If the console says that its end
    stop was not within 150 counts of its lower switch, or `down` ends in "No end
    stop below the pressed lower switch", see "When the lower switch and the
    count disagree" in docs/SERIAL_COMMANDS.md. Try
@@ -250,6 +253,8 @@ Settings (saved):
     #HLM<n>         stop n counts short of each limit switch (default 40);
                     #HLD still runs on onto the lower switch
     #HLCFGRST       reset the saved settings to their defaults
+    #HLTRVRST       forget the lift's travel, only after the lift itself or a
+                    switch was changed: the next homing measures it anew
 
 Queries:
 

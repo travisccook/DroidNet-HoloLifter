@@ -270,6 +270,15 @@ public:
      */
     void resetConfig();
 
+    /**
+     * Forget the travel that homing has proven: the next one measures it anew
+     * (1.1.2). For whoever has changed the lift or moved a switch, and for
+     * nobody else: only `resettravel` and #HLTRVRST come here, never the
+     * firmware itself
+     * @return false while the lift moves
+     */
+    bool forgetTravel();
+
 private:
     // Hardware references
     MotorControl& motor;
@@ -354,8 +363,9 @@ private:
                               // slip on its end stop? (noEndStop())
     uint32_t noEndMs;         // ... when
 
-    int32_t provenTravel;     // The last travel whose bottom is certain (kept in the flash); 0 = none yet
-    bool travelDoubted;       // The last homing found another, or a way down no end stop: not gone by until a homing has felt it
+    int32_t provenTravel;     // The longest travel whose bottom was certain (kept in the flash); 0 = none yet
+    bool travelDoubted;       // A way down found no end stop where that has it: not a limit for the next one until
+                              // a homing has felt the bottom. A shorter travel is refused all the same
     bool homedSure;           // Homed on an end stop close under the switch, or on the proven travel. If not, a
                               // landing counts only once the lift stands on its end stop
     bool zeroAtRelease;       // Homed without that end stop: zero again where the switch lets go
@@ -402,8 +412,11 @@ private:
                                          // can't be trusted: not homed any more (1.1.2)
     void checkUpperSwitchAtRest(int32_t pos);  // It reads pressed well below where homing found it: not homed any more
     void homingFoundBottom(int32_t pressedAt, bool sure);  // Homing's stage 1 done: zero, limits, homed
-    void proveTravel(int32_t travel);  // Keep it as provenTravel, if it is news
-    int32_t knownTravel() const;  // provenTravel, unless the last homing found something else; 0 = none
+    void proveTravel(int32_t travel);  // Felt out: keep it as provenTravel, if it is longer
+    void keepTravel(int32_t travel);  // ... in the flash too; 0 = none
+    void refuseTravel(int32_t travel);  // Homing found a shorter one: ERROR, every time
+    int32_t homingTravel() const { return abs(homingUpperLimitPos - pressFrom); }  // from its top to this press
+    int32_t knownTravel() const;  // provenTravel, unless it is doubted; 0 = none
     void finishHoming();  // Homing done: IDLE, or continue a pending `up`
 
     // ===== Safety Checks =====

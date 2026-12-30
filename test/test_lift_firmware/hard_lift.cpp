@@ -92,17 +92,20 @@ static void test_a_known_travel_needs_no_push() {
   TEST_ASSERT_EQUAL(travel() + 20, keptTravel());   // nothing new, nothing written
 }
 
-// Something else in that place of the flash is no travel, and one that is too long only costs the push
+// Something else in that place of the flash is no travel, and one that is too long costs a word
 static void test_a_wrong_kept_travel_does_no_harm() {
   useLift(lift);
   if (heldTo > 0) knownTravel((int)heldTo);
   else memset(world.eeprom, 0xFF, sizeof(world.eeprom));
   boot();
-  if (heldTo > 3000) {   // refused once, and then it goes by what it finds
-    console("home");
-    TEST_ASSERT_TRUE(rests());
-    assertError("Homing travel ");
-    console("clear");
+  if (heldTo > 3000) {   // refused until somebody says that the lift is another
+    for (int i = 0; i < 2; i++) {
+      console("home");
+      TEST_ASSERT_TRUE(rests());
+      assertError("Homing travel ");
+      console("clear");
+    }
+    console("resettravel");
   }
   homeLift();
   if (heldTo != 2705) TEST_ASSERT_GREATER_THAN_MESSAGE(0, (int)world.pushedDownMs, "took it for a travel");

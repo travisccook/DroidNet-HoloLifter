@@ -126,8 +126,13 @@ Red and black are motor power, not encoder power. Wrong wiring destroys parts.
 - Homing takes a lower switch for the bottom only with the travel that it has
   proven before (`provenTravel`, kept in the flash). The first travel of all,
   and another one, are felt out; and homing is not done before that switch has
-  opened again on the way up (1.1.2). Never refuse a lift for good: a travel a
-  tenth shorter than the proven one is refused once, and one without its end
+  opened again on the way up (1.1.2). `provenTravel` only ever grows by itself.
+  A travel a tenth shorter is refused every time, for a cable that stops the
+  platform and presses the switch measures the same one again and again, and
+  believed, the lift would say "down" up there. Only a person makes it forget
+  (`resettravel`, `#HLTRVRST`: `forgetTravel()`); nothing in the firmware and
+  nothing in DroidNet's show may call that. Lowering works all the while. Else
+  never refuse a lift for good: one without its end
   stop within `LOWER_SWITCH_FEEL_COUNTS` homes unproven (`homedSure`): it
   rises, but each of its landings has to find the end stop.
 - `#HLQD` after a restart: the last answer outlives it in the RTC memory

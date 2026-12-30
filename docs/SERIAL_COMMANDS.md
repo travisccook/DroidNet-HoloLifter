@@ -94,14 +94,16 @@ Motion (silent):
                     is ignored. An ERROR stays an ERROR after #HLS (only
                     #HLX clears it).
     #HLH            run homing. A travel between the switches that is a
-                    tenth or more shorter than the last one that was proven
-                    ends in ERROR
-                    (error=Homing_travel_<n>_too_short_-_check_both_limit_switches):
-                    a switch read pressed part of the way, so its wire or
-                    plug is suspect. Only once: if the lift itself has
-                    changed, #HLX and #HLH home it, and the new travel is
-                    kept. A lift that has proven none yet is refused only
-                    under 500 counts (HOMING_TRAVEL_MIN_COUNTS). (1.1.1
+                    tenth or more shorter than the longest one that was
+                    proven ends in ERROR, every time
+                    (error=Homing_travel_<n>_too_short_-_jam?_plug?_If_rebuilt_#HLTRVRST):
+                    something stops the platform or presses its lower switch
+                    on the way, or a plug is loose. Find it, then #HLX, #HLD
+                    and #HLH; #HLD works all the while. Only if the lift
+                    itself was changed: #HLTRVRST, below. A lift that has
+                    proven none yet is refused only under 500 counts
+                    (HOMING_TRAVEL_MIN_COUNTS;
+                    error=Homing_travel_<n>_too_short_-_check_both_limit_switches). (1.1.1
                     refused every travel under 2,700, so every shorter lift;
                     before, 80 were enough.) After this ERROR, with the
                     wire mended, #HLX and #HLD lower the lift; what #HLQD
@@ -111,7 +113,7 @@ Motion (silent):
                     ends in ERROR at the bottom instead of half way up. The
                     first homing of a lift feels for the bottom as well, and
                     so does one whose travel comes out more than 40 off the
-                    last one that was proven ("Is the lift down")
+                    proven one ("Is the lift down")
     #HLG<pos>       go to absolute position (encoder counts, may be negative);
                     if not homed yet, runs homing first and then goes to
                     <pos>, checked against the soft limits homing just set
@@ -203,7 +205,18 @@ Configuration (silent; speed and margin auto-save):
                     after #HLOF
     #HLSAVE         save config to flash
     #HLLOAD         reload config from flash
-    #HLCFGRST       reset config to defaults
+    #HLCFGRST       reset config to defaults (not the travel)
+    #HLTRVRST       forget the travel that homing has proven (1.1.2; NOT TRIED
+                    ON A LIFT; USB: `resettravel`). Only for whoever has
+                    changed the lift or moved a switch: the next homing
+                    believes what it measures, so if a cable stops the lift
+                    half way, it takes that for the bottom and says "down"
+                    there. Watch that homing: the lift must come down all the
+                    way. Free cables first. Refused while the lift moves. The
+                    console answers "OK the travel of <n> is forgotten ..."
+                    (over the mesh too, as a remote-terminal line). DroidNet's
+                    show never sends it, and nothing else should by itself. No
+                    shorter spelling works
     #HLR            reboot (stops the lift first; homing is lost). In the
                     first 2 minutes after an update it brings the old
                     version back (1.1.1: "After an OTA" in
@@ -351,7 +364,10 @@ could close onto the holofan:
   the way down, no more than 150 counts above the end stop.
 - A lift that jams where something holds its switch as well (a cable can do
   both) stops as it would on the bottom. Homed, it answers 0 more than 200
-  counts up; switched on raised and not homed since, it answers 1.
+  counts up, and homing refuses that place, every time, where it is a tenth of
+  the travel or more above the bottom (about 295 counts on a lift of 2,950).
+  Closer than that, homing takes it for the bottom, and the lift answers 1
+  there. Switched on raised and not homed since, it answers 1 wherever it is.
 
 So before relying on #HLQD, raise the lift and check that #HLL shows lower=0
 (docs/TESTING_PLAN.md, B2 and B8). Both switches reading pressed is the
@@ -400,8 +416,10 @@ drives the lift down. Who gets one:
                          home or less) stops on the switch as before
     #HLX, then #HLD      also there: somebody asks again
     #HLH                 the first homing of a lift, and one that measures more
-                         than 40 less than the last proven travel. That is kept
-                         over a power cut, so an ordinary homing never pushes
+                         than 40 off the proven travel. That is kept over a
+                         power cut, so an ordinary homing never pushes. A
+                         shorter one is never kept, however often it is
+                         measured; a longer one is
 
 It never goes on for long either. A drive that slips on its end stop turns on,
 and the encoder counts on, so the lift would never seem to stand still. Such a
@@ -666,15 +684,16 @@ both floors start at hw.
 ### During a firmware update over the mesh
 
 During a firmware update over the mesh relay (README "Updates over the
-mesh"), the lift refuses U, D, H, G, X, ON, V, M, SAVE, LOAD and CFGRST, and
-#HLZX. No #HL reply is sent (actions never reply), but the lift's console
+mesh"), the lift refuses U, D, H, G, X, ON, V, M, SAVE, LOAD, CFGRST and TRVRST,
+and #HLZX. No #HL reply is sent (actions never reply), but the lift's console
 prints the reason, e.g. `[ota] refused #HLU: updating (...)`, and that line
 is mirrored as RTERM to the node that sent the command. Any command this
 firmware does not know to be safe is refused too. S, OF, F1, F0, R and the
 queries still run, and so do the guard's lines (#HLAG, #HLQD). The guard is asked first: a move it
 permits and the update then refuses has used that permission, so ask again after the update. The
 USB console refuses up, down, home, goto, clear/reset, enable, saveconfig,
-loadconfig, resetconfig, mesh maint, and pos, speed or margin with a value.
+loadconfig, resetconfig, resettravel, mesh maint, and pos, speed or margin with
+a value.
 
 ## HoloFan commands (node 16)
 

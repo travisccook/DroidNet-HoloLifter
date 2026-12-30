@@ -45,10 +45,11 @@
 // normally closed, so a wire that opens for a moment reads pressed wherever the
 // lift is; taken for the bottom, it would set the zero there, and the lift would
 // report itself down while the fan is still up. Homing therefore compares its
-// travel with the last one that it has proven (kept in the flash): one that is
-// a tenth or more shorter ends in ERROR, once, and the next homing goes by what
-// it finds (1.1.2). This number is only for a lift that has proven none yet: any
-// lift is longer. (1.1.1 had a fixed 2,700 here and refused every shorter lift.
+// travel with the longest one that it has proven (kept in the flash): one that is
+// a tenth or more shorter ends in ERROR, every time, for a cable that stops the
+// platform and presses the switch measures it again and again. Only resettravel
+// (#HLTRVRST) makes it forget the proven one (1.1.2). This number is only for a
+// lift that has proven none yet: any lift is longer. (1.1.1 had a fixed 2,700 here and refused every shorter lift.
 // Good homings on ours: 2,990 at first, 2,936 and about 2,876 a week later.)
 // Nor does the lift call itself down (#HLQD) before it has come down from the
 // top that homing found by its known travel, less LOWER_SWITCH_RELEASE_COUNTS.

@@ -296,6 +296,11 @@ static void runZ(const nodecfg::ZCmd& z, uint8_t sender) {
 
 // Dispatch one mesh (or "hl" bench) line. Unknown commands are ignored
 // silently on the mesh (actions never reply), reported on USB.
+
+// "resettravel" from the mesh: for whoever has changed the lift (MotionController::forgetTravel).
+// Here, not in lib/LiftCommands: that is shared with DroidNet-HoloFan and must stay identical.
+static bool isTravelReset(const char* line) { return strcmp(line, "#HLTRVRST") == 0; }
+
 // True if `line` (normalized) is a command for this node.
 static bool isOurs(const char* line) {
   lift::LiftCmd lc;
@@ -303,7 +308,7 @@ static bool isOurs(const char* line) {
   lift::DownQuery dq;
   nodecfg::ZCmd zc;
   return lift::parseLift(line, lc) || lift::parseGuardLine(line, gl) || lift::parseDownQuery(line, dq) ||
-         nodecfg::parseZ(line, zc);
+         nodecfg::parseZ(line, zc) || isTravelReset(line);
 }
 
 // Every line of ours asks the guard (lib/LiftGuard) before anything runs. A
@@ -360,6 +365,8 @@ static bool dispatch(uint8_t sender, char* raw) {
   else if (lift::parseGuardLine(line, gl) && gl.kind == lift::GuardLine::Kind::FAN_ON) setHolofanPower(true);
   else if (lift::parseDownQuery(line, dq)) answerDownQuery(dq, sender);
   else if (nodecfg::parseZ(line, zc)) runZ(zc, sender);
+  else if (relayotatask::active()) Console.printf("[ota] refused %s: %s (firmware update over the mesh in progress)\n", line, relayota::REFUSAL_UPDATING);
+  else motion.forgetTravel();                       // isTravelReset()
   return true;
 }
 

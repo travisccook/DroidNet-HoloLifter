@@ -41,7 +41,7 @@ docs/RELAY_OTA_BENCH.md.
             ESP32-S3 image refused by the lift itself
             release/hololifter.factory.bin                           never flashed
     1.1.1   all of it                                                R1-R13
-    1.1.2   all of it                                                F1-F26
+    1.1.2   all of it                                                F1-F27
 
 ## 1. Native unit tests (no hardware)
 
@@ -598,16 +598,25 @@ The first steps measure what the rest assumes, so take them in this order: F1
 (any version), F18, F5, F2. F5 comes before F2 since "it doesn't move, so it is
 on the bottom" is only true at a speed that moves the lift, and F5 shows that
 on a lift that still has its count to go by. On the bench over USB, the lift out
-of the droid, nothing in its path, a hand on the power switch:
+of the droid, nothing in its path, a hand on the power switch.
+
+The first homing after flashing decides what the lift takes for its travel from
+then on, and it has nothing to compare it with. On our lift "Travel distance"
+must read about 2950 to 2980 (nine homings read 2979 to 2983), and the platform
+must have come all the way down. If it reads less, or it stopped higher up:
+don't put the dome on. Free the cables, check both plugs, `clear`, `down`,
+`resettravel`, `home`, and read it again.
 
     STEP  WHAT                                          EXPECT
     ----  --------------------------------------------  ---------------------------------------
     F1    home; limits; then goto 41, 60, 80, 100,      the height at which lower turns 0: the
           limits after each                             switch lets go there
-    F18   home, the first time with 1.1.2; note         it slows down on the switch, pushes for
-          "Travel distance"; home again; restart the    about half a second, rises to about 40;
-          ESP32, home                                   homed=1. The second and third don't push:
-                                                        they stop on the switch. "Homed, but its
+    F18   home, the first time with 1.1.2; note         "Travel distance" about 2950 to 2980 (if
+          "Travel distance"; home again; restart the    not: above). It slows down on the switch,
+          ESP32, home                                   pushes for about half a second, rises to
+                                                        about 40; homed=1. The second and third
+                                                        don't push: they stop on the switch.
+                                                        "Homed, but its
                                                         end stop was not within 150 counts": the
                                                         way under the switch is longer than that
                                                         or the drive slips on the end stop. F2
@@ -699,6 +708,11 @@ of the droid, nothing in its path, a hand on the power switch:
           with the lift still up and the plug out       too), it answers 1 until the first down:
                                                         decided so
     F26   only on a lift other than ours, or after a    homes, whatever its travel. After a
-          switch was moved: home; clear, home           switch was moved by 300 or more the first
-                                                        ends in "Homing travel <n> too short",
-                                                        the second homes
+          switch was moved: home; clear, home;          switch was moved by 300 or more both end
+          resettravel; clear, home                      in "Homing travel <n> too short"; the
+                                                        third homes
+    F27   F18 done; a soft block (foam) under the       each home ends in "Homing travel <n> too
+          raised platform, to stop it at about 700;     short - jam? plug? If rebuilt #HLTRVRST";
+          home, and just above the block pull the       hl #HLQDliftdown is 0 each time. Block out,
+          lower switch's plug; plug in, clear, down,    plug in: clear, down lands, up rises, and
+          home; three times over                        "Travel distance" is F18's again

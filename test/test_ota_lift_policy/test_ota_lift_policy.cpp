@@ -41,7 +41,7 @@ void test_nothing_refused_without_an_update() {
 // The USB console: the same rule, by command word. A word that only reads a value is allowed.
 void test_usb_console() {
   const char* moves[] = {"up", "down", "home", "goto", "clear", "reset", "enable",
-                         "saveconfig", "loadconfig", "resetconfig"};
+                         "saveconfig", "loadconfig", "resetconfig", "resettravel"};
   for (const char* w : moves) TEST_ASSERT_EQUAL_STRING_MESSAGE("updating", usbRefusal(w, false, true), w);
   TEST_ASSERT_EQUAL_STRING("updating", usbRefusal("pos", true, true));      // pos <n> is a goto
   TEST_ASSERT_EQUAL_STRING("updating", usbRefusal("position", true, true));

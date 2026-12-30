@@ -6,6 +6,7 @@
 static bool rests(uint32_t ms = 45000) { return until(atRest, ms); }
 static double a = 0;
 static bool known = false;
+static const char* how = "";
 
 static void lands() {
   console("down");
@@ -238,18 +239,34 @@ static void test_a_short_lift_homes() {
   lands();
 }
 
-// The switches were moved, or the board now sits in another lift: it says so once, and then goes by what it
-// finds
-static void test_a_lift_whose_travel_has_changed_is_refused_once() {
+// The lift was rebuilt, or a switch moved: refused every time, for no number of homings may teach a shorter
+// travel (a jam measures one just as often). Lowering works all the while. One command, sent by whoever
+// changed the lift, and it goes by what it finds
+static void test_a_lift_with_a_shorter_travel_needs_a_word() {
   world.travel = a;
   if (known) world.endBelow = 220;
   knownTravel(2950);
   boot();
-  console("home");
-  TEST_ASSERT_TRUE(rests());
-  assertError(known ? "Motor stalled and lower switch stuck" : "Homing travel");
-  TEST_ASSERT_FALSE(saysDown());
-  console("clear");
+  for (int i = 0; i < 4; i++) {
+    console(i % 2 ? "up" : "home");
+    TEST_ASSERT_TRUE(rests());
+    assertError("Homing travel");
+    TEST_ASSERT_NOT_NULL_MESSAGE(strstr(motion.getErrorMessage(), "#HLTRVRST"), motion.getErrorMessage());
+    TEST_ASSERT_FALSE(motion.isHomed());
+    TEST_ASSERT_FALSE(saysDown());
+    TEST_ASSERT_EQUAL(2950, keptTravel());
+    run(PUSH_REST_MS + 1000);
+    console("clear");
+    console("down");
+    TEST_ASSERT_TRUE(rests());
+    run(300);
+    TEST_ASSERT_LESS_OR_EQUAL(0, height());
+    TEST_ASSERT_EQUAL(IDLE, state());
+  }
+  std::string said = console(how);
+  TEST_ASSERT_NOT_EQUAL_MESSAGE(std::string::npos, said.find("travel of 2950 is forgotten"), said.c_str());
+  TEST_ASSERT_EQUAL(0, keptTravel());
+  run(PUSH_REST_MS + 1000);
   homeLift();
   if (!known) TEST_ASSERT_INT_WITHIN(45, travel(), keptTravel());
   rises();
@@ -258,6 +275,226 @@ static void test_a_lift_whose_travel_has_changed_is_refused_once() {
   world.pushedDownMs = 0;   // known again: nothing to feel for
   homeLift();
   TEST_ASSERT_EQUAL(0, (int)world.pushedDownMs);
+}
+
+// ---- a jam teaches it no travel --------------------------------------------------------------------
+
+// A cable stops the platform on its way down and presses the lower switch there
+static double cable = 0;
+static void hangTheCable() {
+  world.eachMs.push_back([] {
+    world.heldFrom = cable > 0 ? cable - 30 : 0;
+    world.heldTo = cable > 0 ? cable + 10 : 0;
+    world.jammed = cable > 0 && drive() < 0 && world.height <= cable && world.height > cable - 30;
+  });
+}
+
+static void lower() {   // as the show does
+  console("clear");
+  console("down");
+  TEST_ASSERT_TRUE(rests());
+  run(1500);
+}
+
+static void raise() {
+  console("up");
+  TEST_ASSERT_TRUE(rests());
+  run(1500);
+}
+
+// Lower, Raise, over and over, with the cable there
+static void test_a_jam_teaches_no_travel() {
+  knownTravel(travel());
+  cable = 0;
+  hangTheCable();
+  boot();
+  raise();
+  int kept = keptTravel();
+  cable = a;
+  for (int i = 0; i < 6; i++) {
+    lower();
+    TEST_ASSERT_GREATER_THAN(a - 40, height());
+    TEST_ASSERT_FALSE(saysDown());
+    if (i > 0) {
+      TEST_ASSERT_FALSE(motion.isHomed());
+      if (known) restartBoard(1);   // the power switched off and on: what it has proven outlives that
+    }
+    raise();
+    TEST_ASSERT_FALSE(saysDown());
+    TEST_ASSERT_FALSE(motion.isHomed());
+    assertError("Homing travel");
+    TEST_ASSERT_EQUAL(kept, keptTravel());
+  }
+  // The cable is gone: down, up and down again, and nobody had to tell it anything
+  cable = 0;
+  run(PUSH_REST_MS);
+  lower();
+  TEST_ASSERT_LESS_OR_EQUAL(0, height());
+  rises();
+  lands();
+  TEST_ASSERT_GREATER_OR_EQUAL(kept, keptTravel());
+}
+
+// The same where the lift had other reasons to doubt what it knows: its drive slipped once at the bottom, or
+// it stalled a little further down under the press
+static void test_a_jam_after_a_slip_teaches_no_travel() {
+  knownTravel(travel());
+  cable = 0;
+  hangTheCable();
+  world.slips = true;
+  boot();
+  homeLift();
+  lands();
+  int kept = keptTravel();
+  run(PUSH_REST_MS + 1000);
+  console("clear");
+  console("down");
+  TEST_ASSERT_TRUE(rests());
+  assertError("No end stop");
+  world.slips = known;   // on the cable too, or only that once
+  cable = a;
+  for (int i = 0; i < 4; i++) {
+    run(PUSH_REST_MS + 1000);
+    console("clear");
+    raise();
+    assertError("Homing travel");
+    TEST_ASSERT_FALSE(motion.isHomed());
+    TEST_ASSERT_FALSE(saysDown());
+    TEST_ASSERT_EQUAL(kept, keptTravel());
+  }
+  // Stopped on its way down from the top, and then lowered onto the cable: not down either
+  run(PUSH_REST_MS + 1000);
+  cable = 0;
+  console("clear");
+  console("home");
+  TEST_ASSERT_TRUE(until([] { return drive() < 0 && height() < 2700; }, 30000));
+  console("stop");
+  run(300);
+  cable = a;
+  lower();
+  TEST_ASSERT_GREATER_THAN(a - 40, height());
+  TEST_ASSERT_FALSE(saysDown());
+  // The cable is gone and nothing slips: one homing feels for the bottom, and then it knows again
+  cable = 0;
+  world.slips = false;
+  run(PUSH_REST_MS + 1000);
+  homeLift();
+  TEST_ASSERT_INT_WITHIN(45, kept, keptTravel());
+  run(PUSH_REST_MS + 1000);
+  world.pushedDownMs = 0;
+  homeLift();
+  TEST_ASSERT_EQUAL(0, (int)world.pushedDownMs);
+}
+
+// A rebuilt lift whose end stop never seems to come (its drive slips there): it says the same
+static void test_a_shorter_travel_without_an_end_stop_names_the_way_out() {
+  world.travel = a;
+  world.slips = true;
+  knownTravel(2950);
+  boot();
+  for (int i = 0; i < 3; i++) {
+    console("home");
+    TEST_ASSERT_TRUE(rests());
+    assertError("Homing travel");
+    TEST_ASSERT_FALSE(motion.isHomed());
+    TEST_ASSERT_FALSE(saysDown());
+    TEST_ASSERT_EQUAL(2950, keptTravel());
+    run(PUSH_REST_MS + 1000);
+    console("clear");
+  }
+  console("resettravel");
+  homeLift();
+  rises();
+}
+
+// Nor in small steps: a little shorter still homes, as switches wear and cables stretch, but it is no news. The
+// one to compare with stays the longest that was proven
+static void test_a_little_shorter_homes_and_changes_nothing() {
+  knownTravel(travel() + 45);   // as measured on the way up from below
+  int kept = travel() + 45;
+  world.travel -= a;
+  boot();
+  for (int i = 0; i < 3; i++) {
+    homeLift();
+    TEST_ASSERT_EQUAL(kept, keptTravel());
+    rises();
+    lands();
+  }
+}
+
+static void test_a_longer_travel_is_the_new_one() {
+  knownTravel(travel());
+  world.travel += a;
+  boot();
+  homeLift();
+  TEST_ASSERT_INT_WITHIN(45, travel(), keptTravel());
+}
+
+// A short lift is refused much closer to its bottom. No "down" there either
+static void test_a_short_lift_is_not_down_where_it_is_refused() {
+  world.travel = 1000;
+  knownTravel(1000);
+  cable = 0;
+  hangTheCable();
+  boot();
+  homeLift();
+  cable = 130;
+  raise();
+  console("home");
+  TEST_ASSERT_TRUE(rests());
+  run(300);
+  assertError("Homing travel");
+  TEST_ASSERT_TRUE(printed("resettravel"));
+  // A WCB gets at most 160 characters of a line (TermTee), and 63 of an ERROR
+  for (size_t at = 0, end; (end = world.printed.find('\n', at)) != std::string::npos; at = end + 1) {
+    TEST_ASSERT_LESS_OR_EQUAL_MESSAGE(161, end - at, world.printed.substr(at, end - at).c_str());
+  }
+  TEST_ASSERT_LESS_THAN(63, strlen(motion.getErrorMessage()));
+  TEST_ASSERT_FALSE(saysDown());
+  lower();
+  TEST_ASSERT_GREATER_THAN(90, height());
+  TEST_ASSERT_FALSE(saysDown());
+}
+
+// ---- forgetting the travel --------------------------------------------------------------------------
+
+static void test_only_the_exact_command_forgets_the_travel() {
+  knownTravel(2950);
+  boot();
+  for (const char* line : {"hl #HLTRV", "hl #HLTRVRS", "hl #HLTRVRST1", "hl #HLTRVRST 1", "hl #HLRST", "hl #HLCFGRST",
+                           "hl #HLX", "hl #HLR0", "resetconfig", "resettrave", "reset", "clear"}) {
+    console(line);
+    TEST_ASSERT_EQUAL_MESSAGE(2950, keptTravel(), line);
+  }
+  console(how);
+  TEST_ASSERT_EQUAL(0, keptTravel());
+  std::string said = console(how);
+  TEST_ASSERT_NOT_EQUAL_MESSAGE(std::string::npos, said.find("no travel is known"), said.c_str());
+}
+
+static void test_a_moving_lift_keeps_its_travel() {
+  knownTravel(2950);
+  boot();
+  console("home");
+  run(1500);
+  std::string said = console(how);
+  TEST_ASSERT_NOT_EQUAL_MESSAGE(std::string::npos, said.find("stop the lift first"), said.c_str());
+  TEST_ASSERT_EQUAL(2950, keptTravel());
+  TEST_ASSERT_TRUE(rests());
+  TEST_ASSERT_TRUE(motion.isHomed());
+}
+
+// Over the mesh the answer is on the console, which goes to the WCB that sent it
+static void test_a_wcb_can_send_it() {
+  knownTravel(2950);
+  configureMesh();
+  Wcb wcb(2);
+  boot();
+  run(300);
+  wcb.say("#HLTRVRST");
+  run(300);
+  TEST_ASSERT_EQUAL(0, keptTravel());
+  TEST_ASSERT_TRUE(printed("travel of 2950 is forgotten"));
 }
 
 // The upper switch's wire opens for a moment on the first homing of all: nothing says that it is no top. It
@@ -488,7 +725,6 @@ static void test_a_very_deep_lift_still_rises() {
 
 // ---- gears that spring back further than a rest that has moved ----------------------------------------
 
-static const char* how = "";
 static void test_springy_gears_do_not_reset_the_limit() {
   world.springBack = a;
   if (known) world.startsAt = 29, world.stopsAt = 27;
@@ -649,8 +885,26 @@ void runOtherLiftTests() {
   for (double t : {1000.0, 1800.0, 2600.0, 3500.0}) { a = t; RUN_FRESH(test_a_short_lift_homes); }
   for (bool deep : {false, true}) {
     known = deep;
-    for (double t : {1000.0, 1800.0, 2600.0}) { a = t; RUN_FRESH(test_a_lift_whose_travel_has_changed_is_refused_once); }
+    for (double t : {1000.0, 1800.0, 2600.0}) { a = t; for (const char* c : {"resettravel", "hl #HLTRVRST"}) { a = t; how = c; RUN_FRESH(test_a_lift_with_a_shorter_travel_needs_a_word); } }
   }
+  for (bool power : {false, true}) {
+    known = power;
+    for (double h : {340.0, 357.0, 700.0, 1400.0, 2300.0}) { a = h; RUN_FRESH(test_a_jam_teaches_no_travel); }
+  }
+  for (bool slips : {false, true}) {
+    known = slips;
+    for (double h : {357.0, 1400.0}) { a = h; RUN_FRESH(test_a_jam_after_a_slip_teaches_no_travel); }
+  }
+  for (double t : {1000.0, 2600.0}) { a = t; RUN_FRESH(test_a_shorter_travel_without_an_end_stop_names_the_way_out); }
+  for (double d : {30.0, 60.0, 114.0, 250.0}) { a = d; RUN_FRESH(test_a_little_shorter_homes_and_changes_nothing); }
+  for (double d : {60.0, 400.0}) { a = d; RUN_FRESH(test_a_longer_travel_is_the_new_one); }
+  RUN_FRESH(test_a_short_lift_is_not_down_where_it_is_refused);
+  for (const char* c : {"resettravel", "hl #HLTRVRST", "hl #hltrvrst"}) {
+    how = c;
+    RUN_FRESH(test_only_the_exact_command_forgets_the_travel);
+    RUN_FRESH(test_a_moving_lift_keeps_its_travel);
+  }
+  RUN_FRESH(test_a_wcb_can_send_it);
   for (double t : {900.0, 2400.0}) { a = t; RUN_FRESH(test_a_false_top_on_a_first_homing_costs_only_height); }
   RUN_FRESH(test_a_short_kept_travel_lets_no_cable_through);
   RUN_FRESH(test_the_kept_travel_does_not_creep);
