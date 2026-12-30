@@ -425,6 +425,51 @@ static void test_stopped_on_a_zero_that_is_not_sure_it_is_not_down() {
   TEST_ASSERT_GREATER_THAN(50, height());
 }
 
+// Its lower wire off, it was raised until that ended, and then pushed down by hand: how far it may go down
+// counts from there, or it stops short of its end stop, and the next raise, all mended, ends before the
+// switch can open
+static void test_lowered_by_hand_after_a_stopped_rise_it_rises_again() {
+  world.endBelow = 122;
+  world.height = 0;
+  world.lowerWire = World::Wire::OFF;
+  boot();
+  console("up");
+  TEST_ASSERT_TRUE(rests());
+  run(1500);
+  assertError("Lower switch still pressed");
+  byHand(-10);
+  run(1500);
+  console("clear");
+  console("down");
+  TEST_ASSERT_TRUE(rests());
+  run(300);
+  assertError("Motor stalled and lower switch stuck");
+  world.lowerWire = World::Wire::GOOD;
+  console("clear");
+  console("up");
+  TEST_ASSERT_TRUE(rests());
+  run(300);
+  TEST_ASSERT_EQUAL(IDLE, state());
+  TEST_ASSERT_GREATER_THAN(2 * travel() / 3, height());
+}
+
+// The rest after a way down without an end stop is for a lift that still stands there
+static void test_moved_by_hand_it_need_not_rest() {
+  world.height = 1500;
+  world.lowerWire = World::Wire::OFF;
+  boot();
+  console("down");
+  TEST_ASSERT_TRUE(rests());
+  run(1500);
+  assertError("No end stop");
+  byHand(1400);
+  run(1000);
+  console("clear");
+  console("down");
+  run(1500);
+  TEST_ASSERT_LESS_THAN(1350, height());
+}
+
 // Deeper than that, nothing tells its end stop from a drive that slips: it homes and rises, and says why it
 // is not sure to be down
 static void test_a_very_deep_lift_still_rises() {
@@ -621,6 +666,8 @@ void runOtherLiftTests() {
     }
   }
   RUN_FRESH(test_stopped_on_a_zero_that_is_not_sure_it_is_not_down);
+  RUN_FRESH(test_lowered_by_hand_after_a_stopped_rise_it_rises_again);
+  RUN_FRESH(test_moved_by_hand_it_need_not_rest);
   RUN_FRESH(test_a_very_deep_lift_still_rises);
   for (double s : {25.0, 40.0, 60.0, 80.0}) { a = s; RUN_FRESH(test_springy_gears_under_a_stuck_switch); }
   RUN_FRESH(test_raised_a_little_it_goes_down_again);

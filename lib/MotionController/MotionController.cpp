@@ -683,6 +683,7 @@ bool MotionController::homedBySwitch() {
         return false;
     }
     press = Press::PLAIN;
+    landed = false;
     risePressed = 0;
     homingFoundBottom(pressFrom, false);
     return true;
@@ -1043,7 +1044,8 @@ void MotionController::watchCountAtRest(int32_t pos) {
     movedBy = moved;
     // What the count said of the height is void as well: it may be down by now
     aboveLowest = aboveByTop = 0;
-    pressRefuted = felt = false;
+    pressRefuted = felt = noEnd = false;
+    downFrom = pos;
     if (onSwitch) {  // pressed all the way: none to go by
         doubtPress(false);
     }
