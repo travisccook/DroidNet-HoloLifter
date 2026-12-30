@@ -68,6 +68,10 @@ struct World {
   double lowest = 0, highest = 0;   // since the last watch()
   void watch() { lowest = highest = height; }
 
+  // A hand moves the platform to `handTo` with the motor off, at `handSpeed` counts a second. The drive
+  // slips under it: on 2026-12-29 a lift lifted by about 1,571 counted 736 of them.
+  double handTo = 0, handSpeed = 0, handCounted = 1;
+
   // ---- the encoder ----
   double  counted = 0;
   double  countsUp = 1.0;  // counted per count of height on the way up (the lift: 0.976 to 0.99)
@@ -120,6 +124,7 @@ struct World {
   std::string slot;                 // what was written to the other slot
   bool        slotChosen = false;   // it starts at the next boot
   bool        restarted = false, rolledBack = false;
+  int         resetReason = 1;      // esp_reset_reason(): 1 = power-up
 
   void run(uint32_t n) { while (n--) tick(); }
 
@@ -148,6 +153,13 @@ struct World {
     double to = fmin(fmax(height + speed / 1000, -endBelow), travel + endAbove);
     counted += (to - height) * (to > height ? countsUp : 1.0);
     height = to;
+    if (handSpeed > 0) {
+      double by = fmin(handSpeed / 1000, fabs(handTo - height));
+      if (by < handSpeed / 1000) handSpeed = 0;   // there
+      by = handTo < height ? -by : by;
+      height += by;
+      counted += by * handCounted;
+    }
     lowest = fmin(lowest, height);
     highest = fmax(highest, height);
     for (size_t i = 0; i < eachMs.size(); i++) eachMs[i]();

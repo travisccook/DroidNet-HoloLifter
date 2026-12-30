@@ -607,7 +607,7 @@ void test_full_height_goto_sweeps_still_land() {
 // Thirty sweeps between 1000 and 2000 meet no switch at all: only the
 // allowance grown with the rise lets the #HLD after them land. A #HLU after
 // them meets the upper switch far below where homing found it and still
-// takes it as the reference (not "position kept - check upper switch").
+// takes it as the reference (not "one of the two is wrong, so not homed any more").
 void test_partial_goto_sweeps_still_land() {
   for (int32_t loss : LOSSES) {
     SimLift l = homedAtSoftLower(loss);

@@ -41,7 +41,7 @@ docs/RELAY_OTA_BENCH.md.
             ESP32-S3 image refused by the lift itself
             release/hololifter.factory.bin                           never flashed
     1.1.1   all of it                                                R1-R13
-    1.1.2   all of it                                                F1-F9
+    1.1.2   all of it                                                F1-F17
 
 ## 1. Native unit tests (no hardware)
 
@@ -104,6 +104,7 @@ a homed #HLD or goto re-zeroes and a homed #HLU or goto re-anchors where it
 runs onto its switch, a stall below home with the pin open is the missed
 switch, and #HLX drops homing after an error about the lower switch (only then); 1.1.2:
 a down that feels for the bottom never runs faster than homing does.
+test/test_lift_firmware/by_hand.cpp has the lift moved by hand (1.1.2).
 tools/test_holomesh_guard.py reads src/HoloMesh.cpp the same way and checks
 the guard's wiring: every line asks the guard first, a refusal is printed and
 broadcast, the guard's answers go out as #HLQD's do, every end that is not a
@@ -446,8 +447,8 @@ numbers each step prints: they measure the drift.
                                                         kept" (1.1.0: "over 40 above home"),
                                                         pos unchanged by it; plug it back in
     P10   the same while rising from mid-travel,        "Upper switch pressed at <n>, over <t>
-          pulling the upper switch's wire               below <top>: position kept"; plug it
-                                                        back in
+          pulling the upper switch's wire               below <top>: position kept" (1.1.2: F15
+                                                        instead); plug it back in
     P14   home; speed 255; then goto <travel - 45>      no ERROR; the gotos stop at their
           and goto 40 in turn, ten times (a slider      targets until the drift passes the
           over the whole travel), then down; status     margin, then the rise ends "Upper switch:
@@ -624,3 +625,28 @@ power switch:
           goto 15 below where it stands, five times;    starts it from rest. The slow part uses
           speed back to what it was                     30, and 60 after a quarter of a second
                                                         without movement
+    F10   home, down, wait 5 s; motor off, lift the     "The lift moved with the motor off (it
+          platform by hand to about half way;           stood at ...)", once. homed=0, and
+          hl #HLQ                                       #HL:BOOT ... home=moved moved=<n>. Mark
+                                                        the motor shaft and the platform first:
+                                                        note <n>, the true height and whether
+                                                        the shaft turned less than the platform
+                                                        moved
+    F11   down; hl #HLQDliftdown                        down at homing's speed, no ERROR, on
+                                                        its switch; answers 1
+    F12   home, goto 1500, wait 5 s, push it down by    the same line; 0; after down 1
+          hand onto its switch; hl #HLQDliftdown;
+          down; hl #HLQDliftdown
+    F13   F10 again, as slowly as a hand can            as F10
+    F14   up, holofan on, leave it for 20 minutes;      still homed=1, and pos moved by less
+          status before and after. The same at 1500     than 30 (REST_MOVED_COUNTS), or raise
+                                                        that constant
+    F15   home; up, and pull the upper switch's plug    "one of the two is wrong, so not homed
+          at about 1500; up; plug in, clear, down, up   any more"; then "Homing back-off too
+                                                        long - check upper switch wiring"; then
+                                                        it lands, homes and rises
+    F16   hl #HLI after switching on, after hl #HLR     rst=1; rst=3; rst=1
+          and after the reset button
+    F17   on the droid, with the lift idle at the top   the lift's console line in the Booster's
+          and the fan on: any restart that nobody       log says why: "[lift] restarted <s> s
+          asked for                                     ago (rst=<n>)". 9 is the supply

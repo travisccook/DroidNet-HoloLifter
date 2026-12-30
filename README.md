@@ -85,7 +85,9 @@ be left standing half way up: its lower switch read pressed there, and every
 says that the lift is up goes on down slowly, until the lift stops moving or
 the switch opens. It corrects a count that was wrong, and says so when it is the
 switch (docs/SERIAL_COMMANDS.md, "When the lower switch and the count
-disagree").
+disagree"). A lift moved by hand is no longer taken for homed: its drive slips
+then, and the count is worth nothing. The next raise homes it, the next #HLD
+finds its switch slowly. It also says why it last restarted (#HL:BOOT).
 
 Firmware 1.1.1 has been tested on a computer only, the whole firmware against
 a simulated lift included. It fixes what a code review found:

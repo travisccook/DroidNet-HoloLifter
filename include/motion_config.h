@@ -25,6 +25,11 @@
 // Motor supervision: a write to the SCMD over I2C can be lost, so re-send them
 #define MOTOR_REFRESH_MS     150         // Re-send the drive (moving) or the stop (at rest) this often
 #define REST_DRIFT_COUNTS    5           // At rest, re-send stop at once if the encoder moves more than this
+// Moved by hand (1.1.2). The drive slips under a hand on the platform: on 2026-12-29 a lift lifted by
+// about 1,571 counted 736 of them, so after a hand move the count is worth nothing. At rest it has been
+// seen to creep by up to 15, and the least of the hand moves counted 53
+#define REST_SETTLE_MS       1000        // After a move the lift may run on for this long
+#define REST_MOVED_COUNTS    30          // More than this from where it settled: moved with the motor off, homing is dropped
 #define MOTOR_FAILSAFE_MS    500         // The driver stops the motor by itself after hearing nothing for this long (1.1.1);
                                          // a move that this has stopped ends in ERROR (checkFailsafe)
 

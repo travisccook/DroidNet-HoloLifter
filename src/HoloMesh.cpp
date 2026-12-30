@@ -3,6 +3,7 @@
 #include <WiFi.h>
 #include <atomic>
 #include <esp_ota_ops.h>
+#include <esp_system.h>
 #include "ConfigStore.h"
 #include "GuardPrefs.h"
 #include "LiftCommands.h"
@@ -136,6 +137,29 @@ static void reply(uint8_t sender, const char* text) {
   s_node.broadcast(text);
 }
 
+const char* holoResetWords() {
+  switch (esp_reset_reason()) {
+    case ESP_RST_POWERON:  return "power on, or the reset button";
+    case ESP_RST_SW:       return "a restart command or an update";
+    case ESP_RST_PANIC:    return "the firmware crashed";
+    case ESP_RST_INT_WDT:
+    case ESP_RST_TASK_WDT:
+    case ESP_RST_WDT:      return "the firmware froze";
+    case ESP_RST_BROWNOUT: return "the supply voltage dipped";
+    default:               return "unknown";
+  }
+}
+
+// A line of its own behind #HL:INFO, and behind #HL:STATUS for a lift at rest that is not homed
+// (1.1.2). Never add to those two lines: DroidNet's show reads each to its end and takes one with
+// anything more on it for no answer at all.
+static void replyBoot(uint8_t sender) {
+  char out[96];
+  int n = snprintf(out, sizeof(out), "#HL:BOOT rst=%d up=%lu home=%s moved=%ld", (int)esp_reset_reason(),
+                   (unsigned long)(millis() / 1000), motion.homingLost(), (long)motion.movedAtRest());
+  if (n > 0 && (size_t)n < sizeof(out)) reply(sender, out);
+}
+
 // #HLQD<var>[,<c>]: the answer "<c>V,<var>,<0|1>" goes only to the WCB that
 // asked, as an ensured (ETM-tracked) unicast. That WCB runs it as a command
 // and sets its variable, which its stored commands test with IF. It is a
@@ -251,6 +275,7 @@ static void runLift(const lift::LiftCmd& c, uint8_t sender) {
     default: {
       char out[200];
       if (lift::formatReply(c.cmd, snapshot(), out, sizeof(out)) > 0) reply(sender, out);
+      if (c.cmd == Cmd::Q_INFO || (c.cmd == Cmd::Q_STATUS && !motion.isHomed() && !motion.isMoving())) replyBoot(sender);
       break;
     }
   }
@@ -297,7 +322,13 @@ static bool dispatch(uint8_t sender, char* raw) {
   }
   // The console mirror (RTERM) follows the node that last sent us a line the
   // guard did not refuse, not every sender (another node's broadcast reply is not one).
-  if (sender != LOCAL_SENDER) s_console.setTarget(&s_node, sender);
+  if (sender != LOCAL_SENDER) {
+    s_console.setTarget(&s_node, sender);
+    static bool told = false;   // the boot's own lines reached nobody but USB
+    if (!told) Console.printf("[lift] restarted %lu s ago (rst=%d): %s\n", (unsigned long)(millis() / 1000),
+                              (int)esp_reset_reason(), holoResetWords());
+    told = true;
+  }
   if (r.action == lift::GuardAction::ANSWER) {
     // Sent as #HLQD's answer is (answerDownQuery): an ensured unicast to the
     // WCB that asked, never silenced by #HLZP0; printed for the console too.

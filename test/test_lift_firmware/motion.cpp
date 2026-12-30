@@ -146,8 +146,8 @@ static void test_goto_outside_the_soft_limits_is_refused() {
 // (lower_switch.cpp).
 static void test_every_move_ends_on_the_switch_ahead() {
   boot();
-  homeLift();
   for (const char* move : {"up", "goto 2500"}) {
+    homeLift();
     console(move);
     run(600);
     world.travel = world.height + 200;
@@ -155,10 +155,12 @@ static void test_every_move_ends_on_the_switch_ahead() {
     run(300);
     TEST_ASSERT_EQUAL_MESSAGE(IDLE, state(), move);
     TEST_ASSERT_INT_WITHIN_MESSAGE(60, travel(), height(), move);
+    TEST_ASSERT_FALSE_MESSAGE(motion.isHomed(), move);   // the switch or the count is wrong (by_hand.cpp)
     world.travel = 2950;
     console("down");
     TEST_ASSERT_TRUE(until(atRest, 15000));
   }
+  homeLift();
   console("goto 2500");
   until(atRest, 15000);
   console("goto 300");

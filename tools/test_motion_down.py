@@ -314,9 +314,9 @@ class ClearAfterAMissedSwitchDropsHoming(unittest.TestCase):
         guard = re.search(r"if\s*\(\s*homed\s*&&\s*!\s*%s\s*\)\s*\{" % m.group(1), self.clear)
         self.assertIsNotNone(guard, "dropHoming() must sit under if (homed && !%s)" % m.group(1))
         branch = braced_block(self.clear, guard.start())
-        self.assertIn("dropHoming()", branch)
+        self.assertIn('dropHoming("lower")', branch)
         self.assertIn("Console.println(", branch, "the console says the lift is no longer homed")
-        self.assertEqual(1, self.clear.count("dropHoming()"))
+        self.assertEqual(1, self.clear.count("dropHoming("))
         # only inside the ERROR/STOPPED branch, after the motor-missing refusal
         self.assertGreater(self.clear.find("homedAfterClear("), self.clear.find("motorMissing"))
 

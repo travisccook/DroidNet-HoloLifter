@@ -113,6 +113,16 @@ Red and black are motor power, not encoder power. Wrong wiring destroys parts.
   home by its count, and the move ends in ERROR. Keep the push small: the
   slowest speed that moves the lift, motor off after 250 ms without movement,
   and never again at a repeated `#HLD` (only after `#HLX`).
+- Nothing counts reliably while a hand moves the platform: the drive slips
+  (1.1.2, `watchCountAtRest()`; not tried on a lift). At rest, more than
+  `REST_MOVED_COUNTS` away from where the lift settled drops homing, and so
+  does an upper switch that reads pressed further below its place than
+  `driftAllowance()`, at rest or at the end of a rise: the next raise homes,
+  the next `#HLD` goes down slowly and zeroes. Measure from where the lift
+  settled, never from the last pass: a slow hand would never be noticed.
+- `#HL:STATUS` and `#HL:INFO` never get another field: DroidNet's show
+  (3.5.0) takes a line with anything more on it for no answer at all. New
+  facts go in a line of their own (`#HL:BOOT`, 1.1.2).
 - A loose limit-switch wire must never raise the lift out of reach (1.1.1):
   homing refuses a travel under `HOMING_TRAVEL_MIN_COUNTS`
   (include/motion_config.h), and a rise whose lower switch never lets go stops

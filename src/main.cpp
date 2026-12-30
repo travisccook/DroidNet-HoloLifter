@@ -24,6 +24,7 @@
 #include <Arduino.h>
 #include <Wire.h>
 #include <ESP32Encoder.h>
+#include <esp_system.h>
 #include "config.h"
 #include "MotorControl.h"
 #include "LimitSwitch.h"
@@ -466,6 +467,7 @@ void printBanner() {
     Console.println(F("║   Platform Lifter Control System      ║"));
     Console.println(F("║   SparkFun ESP32 Thing Plus (ESP32)   ║"));
     Console.println(F("╚════════════════════════════════════════╝"));
+    Console.printf("Restarted by: %s (rst=%d)\n", holoResetWords(), (int)esp_reset_reason());
     Console.println();
 }
 

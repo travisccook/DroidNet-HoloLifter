@@ -220,8 +220,32 @@ Queries (reply):
     #HLE  -> #HL:ENC <raw encoder count>
     #HLI  -> #HL:INFO ver=<firmware> board=ESP32ThingPlus slot=<app0|app1> guard=<node> hw=<n> perm=<n|0>
              (1.1.0; 88 characters at most)
+          -> #HL:BOOT rst=<n> up=<s> home=<why> moved=<n> (1.1.2, below)
     #HL?  -> #HL:HELP <one-line command list> (1.1.0: ends with A<n>,<s>,<var> AG<node> F1,<n> before Z)
     #HLQD<var>[,<c>] -> <c>V,<var>,<0|1> to the asking WCB only (below)
+
+#### #HL:BOOT: why it restarted, and why it is not homed (1.1.2)
+
+NOT TRIED ON A LIFT. A second line behind each #HL:INFO, and behind the
+#HL:STATUS of a lift that is at rest and not homed. The two older lines keep
+their form: DroidNet's show takes one with another field for no answer.
+
+    rst    why the ESP32 last restarted, ESP-IDF's number, as the HoloFan's:
+           1 power on or the reset button, 3 #HLR or an update, 4 the firmware
+           crashed, 5 6 7 it froze (watchdogs), 9 the supply voltage dipped
+    up     seconds since then
+    home   ok       homed
+           boot     not homed since the restart
+           moved    it moved with the motor off (below)
+           upper    the upper switch read pressed where the count doesn't have it
+           lower    the same of the lower switch, or it did not trigger
+           homing   a homing is under way, or one did not finish
+    moved  how far the count moved with the motor off, up positive; 0 again once
+           homed. The lift moved further than that
+
+The first WCB that sends the lift a line after a restart also gets "[lift]
+restarted <s> s ago (rst=<n>): <why>" as a remote-terminal line, so DroidNet's
+log has it.
 
 ### #HLQD: "is the lift down?" in a WCB variable
 
@@ -287,7 +311,9 @@ the switch, homed or not. It answers 0
   the upper switch, however high the lift was when it was switched on.
 
 and, since 1.1.2, where the switch closed with the lift at rest, or a down has
-met it pressed and has not yet found out what that means, or found it stuck.
+met it pressed and has not yet found out what that means, or found it stuck;
+where both switches have read pressed at once, a rise was stopped since the
+lower one stayed pressed, or a hand moved the lift with it pressed all the way.
 
 The second one can also hold for a lift that is down: homing took an upper
 wire that opened for a moment for the top, and ended in "Homing travel <n> too
@@ -321,7 +347,7 @@ triggered"); #HLQD answers 0 then.
 #### When the lower switch and the count disagree (1.1.2)
 
 NOT TRIED ON A LIFT. On 2026-12-29 a lift stood on its switch with a count 146
-too high, for a reason not yet known; and a switch whose plug or wire is off,
+too high (it may have been moved by hand, below); and a switch whose plug or wire is off,
 or that a cable holds, reads pressed at any height. Until 1.1.2 a #HLD ended at
 every press, so the second left the lift half way up, where no command lowered
 it. Now a #HLD, a #HLG down and homing's way down go on at the slowest speed
@@ -354,6 +380,36 @@ without any of this.
 
 The switch mended with the lift at the bottom: #HLX, then #HLU (it homes first,
 a full rise), and the next #HLD ends in a 1.
+
+#### A lift moved by hand (1.1.2)
+
+NOT TRIED ON A LIFT. The drive slips when a hand moves the platform. On
+2026-12-29 a lift was lifted by hand from its lower switch, with the motor off,
+to about 1,571, and counted 736 of them. It stayed homed, so its next #HLU met
+the upper switch at 2,141 instead of 2,980, kept that count, and the next #HLD
+would have missed the lower switch.
+
+Now the lift is no longer homed once its count has moved more than 30
+(REST_MOVED_COUNTS) from where it stood a second after its last move. The
+console says "The lift moved with the motor off (it stood at <n>) ...",
+#HL:STATUS shows homed=0 and #HL:BOOT home=moved. The next #HLU, #HLG or #HLH
+homes first, so it needs the guard's permission, a #HLG downwards too. The
+next #HLD goes down at homing's speed and zeroes on its switch.
+
+    how it was moved          noticed?
+    ------------------------  ------------------------------------------------
+    up or down, fast or slow  yes, once the count has moved by more than 30
+    onto the lower switch     yes; #HLQD answers 0 until a #HLD has felt the
+                              bottom, then 1
+    onto the upper switch     yes, even with nothing counted
+    30 or less was counted    not by itself. The next switch that is met shows
+                              it: the upper one ends the wrong count, a #HLD
+                              that misses its switch ends in ERROR, and #HLX,
+                              #HLD lands
+    within a second of a      only what is counted after that second: until
+    stop                      then the lift may be running on by itself
+    a push down on a lift     no, and it need not be: it is still down
+    that is down
 
 A malformed #HLQD (no name, a name over 15 characters or with any other
 character, a bad `<c>`) is not a command: like any malformed action it gets
@@ -432,10 +488,14 @@ like (it reads pressed anywhere). The 40 at the lower switch is fixed: the
 drift carries that switch below home, never above it, so it does not grow
 with the rise as the allowance does, and a press at half height after a long
 run of gotos is never taken for home. At the lower switch the lift then feels
-for the bottom (1.1.2, "When the lower switch and the count disagree", above);
-at the upper one the position is kept, and the console prints "Upper switch
-pressed at <n>, over <allowance> below <top>: position kept - check upper
-switch". All these lines are console lines: on the mesh they reach only
+for the bottom (1.1.2, "When the lower switch and the count disagree", above).
+At the upper one either the wire is off or the count is wrong, and the lift
+can't tell which. Up to 1.1.1 it kept the count ("position kept - check upper
+switch"), and the next #HLD missed its switch by as much. Since 1.1.2 it is no
+longer homed ("Upper switch pressed at <n>, over <allowance> below <top>: one
+of the two is wrong ..."), at the end of a rise and at rest: the next #HLD goes
+down slowly and zeroes, the next raise homes, and with the wire off that ends
+in "Homing back-off too long - check upper switch wiring". All these lines are console lines: on the mesh they reach only
 the WCB that last sent the lift a command, as remote-terminal lines (USB
 console, below).
 

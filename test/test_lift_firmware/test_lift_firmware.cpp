@@ -30,6 +30,7 @@ int main() {
   UNITY_BEGIN();
   runMotionTests();
   runLowerSwitchTests();
+  runByHandTests();
   runMeshTests();
   runUpdateTests();
   return UNITY_END();

@@ -20,6 +20,8 @@ bool holoMeshTakeStop();
 // True while a firmware update over the mesh relay holds the lift
 // (lib/WcbArduino/RelayOtaTask).
 bool relayOtaActive();
+// Why the ESP32 last restarted, in words: esp_reset_reason(), the rst= that the HoloFan reports too.
+const char* holoResetWords();
 // USB "mesh ..." console command; `rawLine` keeps its original case.
 void holoMeshUsb(const char* rawLine);
 // USB "hl <#HL...>" bench command: dispatch as if from the mesh, print the

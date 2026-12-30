@@ -168,6 +168,21 @@ public:
     bool isHomed() const;
 
     /**
+     * Why the lift is not homed (1.1.2), one word for #HL:BOOT: "boot" (not
+     * since it was switched on), "moved" (with the motor off, by hand),
+     * "upper" or "lower" (that switch and the count disagreed), "homing" (a
+     * homing under way, or one that did not finish); "ok" when it is
+     */
+    const char* homingLost() const;
+
+    /**
+     * How far the count moved with the motor off (up positive) in the last
+     * rest in which that was more than settling; 0 once homed again. The lift
+     * itself has moved further than that: its drive slips under a hand
+     */
+    int32_t movedAtRest() const;
+
+    /**
      * Check if system is moving
      * @return true if moving
      */
@@ -319,6 +334,12 @@ private:
     // Rest supervision (IDLE/STOPPED/ERROR): re-send stop, see superviseRest()
     uint32_t restStopMs;
     int32_t restPos;
+    uint32_t restSince;       // When the motor stopped ...
+    int32_t restSettledPos;   // ... and where the count stood REST_SETTLE_MS later (1.1.2)
+    bool restSettled;
+    bool restMoved;           // Moved away from there with the motor off: by hand
+    int32_t movedBy;          // movedAtRest()
+    const char* lostWhy;      // homingLost()
     bool restUpper;
     bool restLower;
 
@@ -342,6 +363,9 @@ private:
     void handleStopped();
     void handleError();
     void superviseRest();  // At rest: keep the motor stopped (lost I2C writes)
+    void watchCountAtRest(int32_t pos);  // At rest: a count that moves, or an upper switch that contradicts it,
+                                         // can't be trusted: not homed any more (1.1.2)
+    void checkUpperSwitchAtRest(int32_t pos);  // It reads pressed well below where homing found it: not homed any more
     void finishHoming();  // Homing done: IDLE, or continue a pending `up`
 
     // ===== Safety Checks =====
@@ -357,7 +381,8 @@ private:
                            // froze or the I2C bus is down -> ERROR; true if faulted (1.1.1)
     void cancelPendingMoves();  // Drop moves queued behind homing (stop/error/home)
     void applyMargin(int32_t margin);  // Set margin; if homed, move the soft limits with it
-    void dropHoming();  // Not homed any more: the travel and both switch positions are forgotten
+    void dropHoming(const char* why);  // Not homed any more (homingLost()): the travel and both switch positions are
+                                       // forgotten
     void lowerSwitchError(bool stalled);  // "Lower switch did not trigger": ERROR; #HLX then drops homing
     void lowerSwitchErrorState(const char* message);  // ERROR about the lower switch; #HLX then drops homing
 

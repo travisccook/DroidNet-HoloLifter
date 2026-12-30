@@ -71,6 +71,15 @@ inline int  travel() { return (int)lround(world.travel); }
 inline bool onLowerSwitch() { return world.height <= 0; }
 inline bool stillAndOff() { return drive() == 0 && fabs(world.speed) < 1; }
 
+// By hand to `to`, with the motor off; `counted` of every count of height reaches the encoder.
+inline void byHand(double to, double counted = 0.47, double countsPerS = 800) {
+  world.handTo = to;
+  world.handCounted = counted;
+  world.handSpeed = countsPerS;
+  until([] { return world.handSpeed == 0; }, 600000);
+  run(100);
+}
+
 // What #HLQD answers. DroidNet's show shuts a panel over the lift on a "down".
 inline bool saysDown() {
   std::string said = console("hl #HLQDd");
@@ -176,6 +185,7 @@ void runFresh(void (*test)(), const char* name, const char* file, int line);
 
 void runMotionTests();   // motion.cpp
 void runLowerSwitchTests();   // lower_switch.cpp
+void runByHandTests();   // by_hand.cpp
 void runMeshTests();     // mesh.cpp
 void runUpdateTests();   // updates.cpp
 

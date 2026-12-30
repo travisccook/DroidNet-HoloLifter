@@ -39,7 +39,8 @@ MotionController::MotionController(MotorControl& motor, Encoder& encoder,
       motorMissing(false), lowerSwitchFault(false),
       press(Press::PLAIN), pressFrom(0), pressEdge(false), pressRefuted(false), felt(false), feltAt(0),
       lowerWasOpen(false), creep(false), moveFrom(0),
-      restStopMs(0), restPos(0), restUpper(false), restLower(false),
+      restStopMs(0), restPos(0), restSince(0), restSettledPos(0), restSettled(false), restMoved(false),
+      movedBy(0), lostWhy("boot"), restUpper(false), restLower(false),
       lastPositionTime(0), lastPosition(0) {
 
     errorMessage[0] = '\0';  // Initialize empty error message
@@ -77,6 +78,11 @@ void MotionController::update() {
     // until the switch reads open or the lift has gone down again; a down it
     // lets through, or the lift would stand here for good (1.1.1 did)
     if (headingUp() && risePressed > LOWER_SWITCH_RELEASE_COUNTS) {
+        if (press == Press::PLAIN) {  // no sign of being down until a down has felt the bottom
+            press = Press::FEELING;
+            pressFrom = ENCODER_READ(encoder);
+            pressEdge = false;
+        }
         enterErrorState("Lower switch still pressed - check its plug");
         return;
     }
@@ -307,10 +313,7 @@ bool MotionController::home() {
         homingBackoffUnfinished = false;  // the switch has released since
     }
     homingStage = 0;  // Start with stage 0: move UP to find upper limit
-    homed = false;
-    homedTravel = 0;
-    lowerLimitCalibrated = false;
-    upperLimitCalibrated = false;
+    dropHoming("homing");
 
     restartStallClock();
     return true;
@@ -343,7 +346,7 @@ bool MotionController::clearError() {
         bool keepHomed = motionprofile::homedAfterClear(homed, lowerSwitchFault);
         lowerSwitchFault = false;
         if (homed && !keepHomed) {
-            dropHoming();
+            dropHoming("lower");
             Console.println(F("Not homed: down runs onto the lower switch and zeroes there; up, home and goto home first, rising to the upper switch"));
         }
         setState(IDLE);
@@ -352,8 +355,9 @@ bool MotionController::clearError() {
     return true;
 }
 
-void MotionController::dropHoming() {
+void MotionController::dropHoming(const char* why) {
     // The soft limits stay as they are; nothing uses them until homing sets them again
+    lostWhy = why;
     homed = false;
     homedTravel = 0;
     upperLimitCalibrated = false;
@@ -391,6 +395,12 @@ void MotionController::trackRise() {
             press = Press::FEELING;
             pressFrom = pos;
             pressEdge = true;
+        } else if (upperLimit.isTriggered() && press == Press::PLAIN) {
+            // Both can't be: once the upper one opens, this one alone is still
+            // no sign that the lift is down
+            press = Press::FEELING;
+            pressFrom = pos;
+            pressEdge = false;
         }
     }
     lowerWasOpen = !pressed;
@@ -435,12 +445,7 @@ void MotionController::referenceAtSwitch(int8_t dir) {
             ENCODER_WRITE(encoder, top);
             positionReferenced();
             Console.printf("Upper switch: position %ld re-anchored to %ld\n", (long)pos, (long)top);
-        } else if (switchSeenOpen) {
-            // Pressed far below where homing found it: a broken upper wire
-            // reads pressed, so this is no reference
-            Console.printf("Upper switch pressed at %ld, over %ld below %ld: position kept - check upper switch\n",
-                           (long)pos, (long)allowed, (long)top);
-        }
+        }  // pressed far below that: watchCountAtRest() drops homing, once the lift rests there
     } else {
         // Not the drift allowance: the drift carries the lower switch below
         // home, and an allowance grown by a long rise would take a press at
@@ -457,6 +462,24 @@ void MotionController::referenceAtSwitch(int8_t dir) {
                            (long)pos, (long)LOWER_SWITCH_REZERO_ABOVE_COUNTS);
         }
     }
+}
+
+void MotionController::checkUpperSwitchAtRest(int32_t pos) {
+    int32_t top = HOME_OFFSET_COUNTS + homedTravel;
+    if (!homed || !upperLimit.isTriggered() || pos >= top - driftAllowance()) {
+        return;
+    }
+    // Pressed far below where homing found it. Either the count is too low (on
+    // 2026-12-29 a lift moved by hand met its switch 839 early), or the
+    // switch's wire is off, which reads pressed too. Up to 1.1.1 the count was
+    // kept, and the next #HLD missed its switch by as much. Setting it to the
+    // top instead would send a lift with a broken wire down at full speed onto
+    // a bottom that comes too early. Not homed, a #HLD goes down slowly and
+    // zeroes on its switch, and a raise homes: that finds a broken wire, too
+    Console.printf("Upper switch pressed at %ld, over %ld below %ld: one of the two is wrong, so not homed any more. "
+                   "The next up, home or goto homes first\n",
+                   (long)pos, (long)driftAllowance(), (long)top);
+    dropHoming("upper");
 }
 
 // ===== A press of the lower switch that the count doesn't bear out (1.1.2) =====
@@ -584,7 +607,7 @@ void MotionController::feltTheBottom() {
     }
     if (far) {
         if (homed) {
-            dropHoming();  // the count is wrong, or the switch is: the next raise finds out
+            dropHoming("lower");  // the count is wrong, or the switch is: the next raise finds out
         }
         Console.printf("Lower switch pressed at %ld, but by its counts the lift is not down: check both limit switches, then home it\n",
                        (long)pressFrom);
@@ -634,6 +657,14 @@ int32_t MotionController::getTarget() const {
 
 bool MotionController::isHomed() const {
     return homed;
+}
+
+const char* MotionController::homingLost() const {
+    return homed ? "ok" : lostWhy;
+}
+
+int32_t MotionController::movedAtRest() const {
+    return movedBy;
 }
 
 bool MotionController::isMoving() const {
@@ -804,6 +835,41 @@ void MotionController::superviseRest() {
         restStopMs = millis();
         restPos = pos;
     }
+    watchCountAtRest(pos);
+}
+
+void MotionController::watchCountAtRest(int32_t pos) {
+    checkUpperSwitchAtRest(pos);
+    if (!restSettled) {
+        restSettledPos = pos;
+        restSettled = millis() - restSince >= REST_SETTLE_MS;
+        return;
+    }
+    // From where it settled, not from the last pass: a slow hand moves the
+    // lift no less
+    int32_t moved = pos - restSettledPos;
+    bool landed = lowerLimit.isTriggered() && press == Press::PLAIN;
+    if (!restMoved) {
+        // Pushed down on its switch, it is still down, as far as there is room under a switch
+        if (abs(moved) <= REST_MOVED_COUNTS || (landed && moved < 0 && moved >= -LOWER_SWITCH_FEEL_COUNTS)) {
+            return;
+        }
+        restMoved = true;
+        if (homed) {
+            Console.printf("The lift moved with the motor off (it stood at %ld): its count is worth nothing now, so not homed any more. "
+                           "The next up, home or goto homes first\n", (long)restSettledPos);
+            dropHoming("moved");
+        }
+    }
+    movedBy = moved;
+    // What the count said of the height is void as well: it may be down by now
+    aboveLowest = aboveByTop = 0;
+    pressRefuted = felt = false;
+    if (landed) {  // pressed all the way: none to go by
+        press = Press::FEELING;
+        pressFrom = pos;
+        pressEdge = false;
+    }
 }
 
 void MotionController::handleHoming() {
@@ -951,6 +1017,7 @@ void MotionController::handleHoming() {
             softLimitUpper = HOME_OFFSET_COUNTS + travelDistance - softLimitMargin;
             lowerLimitCalibrated = true;
             homed = true;  // Fully homed!
+            movedBy = 0;
 
             DEBUG_PRINT(F("  HOME_OFFSET_COUNTS: "));
             DEBUG_PRINTLN(HOME_OFFSET_COUNTS);
@@ -1387,6 +1454,10 @@ void MotionController::setState(MotionState newState) {
             restPos = ENCODER_READ(encoder);
             restUpper = upperLimit.isTriggered();
             restLower = lowerLimit.isTriggered();
+            if (wasMoving) {  // a stop or a clear at rest hides no hand move
+                restSince = millis();
+                restSettled = restMoved = false;
+            }
         }
 
         DEBUG_PRINT(F("State: "));

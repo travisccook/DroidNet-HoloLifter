@@ -63,8 +63,8 @@ lib/NodeConfig, lib/MaintCore, lib/LiftCommands) with this one.
 - What has changed since 1.0.2 and not been tried on a lift is listed at the
   start of docs/TESTING_PLAN.md: most of it needs a lift on the bench. All of
   1.1.1 (safer homing, switch, driver and stop handling, updates kept only
-  after 2 minutes) and of 1.1.2 (a lower switch and a count that disagree) is
-  on that list.
+  after 2 minutes) and of 1.1.2 (a switch and a count that disagree, a
+  lift moved by hand) is on that list.
 - 1.1.0 allows for a counting drift seen on a lift (up moves count
   fewer encoder counts than down moves), so that a #HLD still lands on its
   switch: the position is re-zeroed where a homed #HLD (or goto) runs onto

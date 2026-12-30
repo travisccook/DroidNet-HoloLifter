@@ -1,5 +1,7 @@
 // Lines over the WCB mesh: what they do to the lift, and what it answers.
 #include <WebServer.h>
+#include "WcbPacket.h"
+#include "WcbRterm.h"
 #include "harness.h"
 
 // Boots on the mesh with a WCB on it, and homes.
@@ -414,7 +416,106 @@ static void test_maintenance_before_the_mesh_ever_ran() {
   TEST_ASSERT_NOT_EQUAL(0, wcb.ask("#HLQ", "#HL:STATUS").size());
 }
 
+// ---- why it is not homed, and why it restarted (1.1.2) ---------------------------------------
+
+// DroidNet reads #HL:STATUS and #HL:INFO to the end of the line and drops one with anything more on it
+// (scripts/holofan_lift_link.py, 3.5.0), so both stay as they were and the rest goes in a line of its own
+static void test_a_restart_says_why_and_the_status_line_stays_as_it_was() {
+  world.resetReason = 9;
+  configureMesh();
+  boot();
+  TEST_ASSERT_TRUE(printed("rst=9"));
+  Wcb wcb(1);
+  std::string status = wcb.ask("#HLQ", "#HL:STATUS");
+  run(200);
+  TEST_ASSERT_EQUAL_STRING("#HL:STATUS state=IDLE pos=0 target=0 homed=0 speed=128 limits=0,1 fan=0", status.c_str());
+  std::string why = wcb.last("#HL:BOOT");
+  TEST_ASSERT_EQUAL_STRING("#HL:BOOT rst=9 up=1 home=boot moved=0", why.c_str());
+  std::string info = wcb.ask("#HLI", "#HL:INFO");
+  run(200);
+  TEST_ASSERT_EQUAL_STRING(" perm=0", info.substr(info.rfind(' ')).c_str());
+  TEST_ASSERT_EQUAL_STRING("#HL:BOOT rst=9", wcb.last("#HL:BOOT").substr(0, 14).c_str());
+}
+
+// ... and as a console line to the first WCB that sends the lift anything, once: DroidNet logs those, and a
+// restart that nobody watched (18:30 on 2026-12-29) is found there
+static void test_the_first_wcb_to_speak_is_told_of_the_restart_once() {
+  static std::vector<std::string> consoleTo1;
+  world.resetReason = 9;
+  configureMesh();
+  boot();
+  world.onAir.push_back([](const uint8_t* data, size_t len) {
+    if (len != sizeof(wcb::RtermPacket)) return;
+    const wcb::RtermPacket* p = (const wcb::RtermPacket*)data;
+    if (p->packetType == wcb::PKT_RTERM && p->destId == 1) consoleTo1.push_back(std::string(p->text, p->textLen));
+  });
+  Wcb wcb(1);
+  run(3000);
+  TEST_ASSERT_EQUAL(0, consoleTo1.size());
+  auto told = [] {
+    int n = 0;
+    for (const std::string& line : consoleTo1) n += line.find("(rst=9): the supply voltage dipped") != std::string::npos;
+    return n;
+  };
+  wcb.ask("#HLQ", "#HL:STATUS");
+  run(200);
+  TEST_ASSERT_EQUAL(1, told());
+  wcb.ask("#HLQ", "#HL:STATUS");
+  run(200);
+  TEST_ASSERT_EQUAL(1, told());
+}
+
+// Homed, the second line has nothing to say, and a lift that moves is asked several times a second
+static void test_the_second_line_comes_only_at_rest_and_not_homed() {
+  Wcb wcb(1);
+  bootWithMesh(wcb);
+  TEST_ASSERT_FALSE(wcb.ask("#HLQ", "#HL:STATUS").empty());
+  run(200);
+  TEST_ASSERT_EQUAL_STRING("", wcb.last("#HL:BOOT").c_str());
+  run(1500);
+  byHand(1571);
+  std::string status = wcb.ask("#HLQ", "#HL:STATUS");
+  TEST_ASSERT_NOT_EQUAL_MESSAGE(std::string::npos, status.find(" homed=0 "), status.c_str());
+  run(200);
+  std::string why = wcb.last("#HL:BOOT");
+  TEST_ASSERT_NOT_EQUAL_MESSAGE(std::string::npos, why.find(" home=moved moved=7"), why.c_str());
+  wcb.say("#HLD");
+  TEST_ASSERT_TRUE(until([] { return state() == MANUAL_DOWN; }, 500));
+  TEST_ASSERT_FALSE(wcb.ask("#HLQ", "#HL:STATUS").empty());
+  run(200);
+  TEST_ASSERT_EQUAL(MANUAL_DOWN, state());
+  TEST_ASSERT_EQUAL_STRING("", wcb.last("#HL:BOOT").c_str());
+}
+
+// The guard: a height below the lift needs no permission, but one that homes first is a rise
+static void test_after_a_hand_move_a_lower_height_needs_permission_too() {
+  Wcb guard(2);
+  bootWithMesh(guard);
+  guard.say("#HLAG2");
+  run(100);
+  TEST_ASSERT_EQUAL_STRING("@V,a,1", guard.ask("#HLA7,60,a,@", "@V,a,").c_str());
+  guard.say("#HLG1500");
+  run(5000);
+  guard.say("#HLA7,0,a,@");   // the permission ends
+  run(1500);
+  guard.say("#HLG1000");
+  run(3000);
+  TEST_ASSERT_INT_WITHIN(20, 1000, height());
+  byHand(1900);
+  TEST_ASSERT_FALSE(guard.ask("#HLG500", "#HL:REFUSED").empty());
+  run(1000);
+  TEST_ASSERT_INT_WITHIN(1, 1900, height());
+  guard.say("#HLD");
+  TEST_ASSERT_TRUE(until([] { return state() == MANUAL_DOWN; }, 500));
+  TEST_ASSERT_TRUE(until(atRest, 15000));
+  TEST_ASSERT_TRUE(onLowerSwitch());
+}
+
 void runMeshTests() {
+  RUN_FRESH(test_a_restart_says_why_and_the_status_line_stays_as_it_was);
+  RUN_FRESH(test_the_first_wcb_to_speak_is_told_of_the_restart_once);
+  RUN_FRESH(test_the_second_line_comes_only_at_rest_and_not_homed);
+  RUN_FRESH(test_after_a_hand_move_a_lower_height_needs_permission_too);
   RUN_FRESH(test_mesh_lines_move_the_lift);
   RUN_FRESH(test_a_mesh_stop_cuts_the_motor_and_the_fan_at_once);
   RUN_FRESH(test_a_mesh_stop_drops_the_moves_queued_before_it);
